@@ -8264,7 +8264,7 @@ export default function AppView({ vm }) {
                 <div style={{display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "11px", fontWeight: "700", color: "#0A5C5B", background: "#E3F2F1", border: "1px solid #C7E6E3", padding: "3px 11px", borderRadius: "999px", marginBottom: "8px", whiteSpace: "nowrap", width: "max-content", maxWidth: "100%"}}>{"تنظیمات"}</div>
                 <h1 style={{margin: "0", fontFamily: "'Noto Kufi Arabic',sans-serif", fontSize: "22px", fontWeight: "700", color: "#0B2545", lineHeight: "1.55"}}>{"نوبت‌دهی تلفنی"}</h1>
                 <div style={{fontSize: "13px", color: "#5B6B82", marginTop: "2px", maxWidth: "780px", lineHeight: "1.9"}}>
-                  {"همان سناریوی نوبت‌دهی سرور قبلی (دکتر امیری) با همان صداها و سامانه ماتا: "}
+                  {"سناریوی نوبت‌دهی تلفنی با صداهای ضبط‌شده و اتصال به سامانه نوبت‌دهی مستأجر: "}
                   <b>{"ثبت نوبت"}</b>
                   {" (بیمار قبلی لینک اپلیکیشن ماتا را پیامک می‌گیرد؛ بیمار جدید اولین زمان خالی را می‌شنود — ۱ تأیید، ۲ زمان بعدی، ۳ روز بعد —، کد ملی و موبایل را تأیید می‌کند و کد پیگیری و نظرسنجی می‌گیرد)، "}
                   <b>{"پیگیری"}</b>
