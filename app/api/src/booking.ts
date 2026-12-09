@@ -687,9 +687,9 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
     return { ...this.publicView(next), applied };
   }
 
-  /** «تست اتصال»: the free times exactly as a call asks for them. */
-  async test() {
-    const s = await this.settings();
+  /** «تست اتصال»: the free times exactly as a call asks for them (tenant-scoped when logged in as tenant). */
+  async test(tenantId?: string | null) {
+    const s = await this.settings(tenantId);
     const t0 = Date.now();
     try {
       const ft = await new BookingApi(s).freeTimes();
@@ -757,7 +757,7 @@ export class BookingController {
 
   @Perm('vbook', 'edit')
   @Post('test')
-  test() { return this.booking.test(); }
+  test(@CurrentUser() me: Me) { return this.booking.test(me.tenantId); }
 
   /** Called by the booking system (token in X-Booking-Token); queues the reminder / cancellation call. */
   @Public()

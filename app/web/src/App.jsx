@@ -160,6 +160,10 @@ class LiveApp extends React.Component {
     if (s.page === 'vbackup' && prev.page !== 'vbackup') this.loadBackups();
     if (s.page === 'vai' && prev.page !== 'vai') this.loadAi();
     if (s.page === 'vcrm' && prev.page !== 'vcrm') this.loadCrm();
+    if (s.page === 'vbook' && prev.page !== 'vbook') this.loadBooking();
+    if (s.page === 'bookings' && (prev.page !== 'bookings' || prev.bcRange !== s.bcRange || prev.bcFrom !== s.bcFrom || prev.bcTo !== s.bcTo)) this.loadBookingCalls();
+    if (s.page === 'breport' && (prev.page !== 'breport' || prev.brRange !== s.brRange || prev.brFrom !== s.brFrom || prev.brTo !== s.brTo)) this.loadBookingReport();
+    if (s.page === 'bsurvey' && (prev.page !== 'bsurvey' || prev.bsRange !== s.bsRange)) this.loadBookingSurveys();
     if (s.page === 'users' && prev.page !== 'users') this.loadUsers();
     if (s.page === 'tenants' && prev.page !== 'tenants') this.loadTenants();
     if (s.page === 'dids' && (prev.page !== 'dids' || prev.didInvStatus !== s.didInvStatus || prev.didInvPage !== s.didInvPage || prev.didInvTick !== s.didInvTick)) this.loadDidInventory();
@@ -181,6 +185,7 @@ class LiveApp extends React.Component {
       if (CAN('vapi')) this.loadApi();
       if (CAN('vbackup')) this.loadBackups();
       if (CAN('vcrm')) this.loadCrm();
+      if (CAN('vbook')) this.loadBooking();
       if (CAN('vagent')) this.loadAgent();
       if (CAN('vsms')) this.loadSmsButtons();
       if (CAN('tenants')) this.loadTenants();
@@ -518,7 +523,7 @@ class LiveApp extends React.Component {
     const go = page => () => { this.setState({ page }); try { window.scrollTo(0, 0); } catch (e) { /* ignore */ } };
     const n = x => (x || []).length;
     const online = (s.exts || []).filter(e => e.st && e.st !== 'offline').length;
-    const ai = s.aiData && s.aiData.settings, wh = s.apiData && s.apiData.settings, crm = s.crmData && s.crmData.settings, ag = s.agData && s.agData.settings;
+    const ai = s.aiData && s.aiData.settings, wh = s.apiData && s.apiData.settings, crm = s.crmData && s.crmData.settings, ag = s.agData && s.agData.settings, bkg = s.bkgData && s.bkgData.settings;
     const bks = s.bk ? s.bk.items.filter(b => b.status === 'done') : null;
     const ok = '#3d6a0c', off = '#8b8e89';
     const sv = s.survey || {}, svReady = (sv.qs || []).filter(q => q.snd && (s.snds || []).some(x => x.id === q.snd)).length;
@@ -557,6 +562,7 @@ class LiveApp extends React.Component {
       ] },
       { title: 'یکپارچه‌سازی', sub: 'اتصال به سرویس‌های بیرونی', items: [
         card('vai', 'هوش مصنوعی', I.ai, 'تبدیل گفتار به متن و تحلیل خودکار پیام‌ها: مدل، آدرس و کلید', ai ? (ai.enabled ? 'فعال · ' + (ai.llmProvider === 'claude' ? 'Claude' : ai.llmProvider === 'openai' ? 'OpenAI-سازگار' : 'کلیدواژه‌ای') : 'غیرفعال') : '…', ai && ai.enabled ? ok : off, K),
+        card('vbook', 'نوبت‌دهی تلفنی', I.clock, 'اتصال به سامانه نوبت‌دهی کلینیک: آدرس دامنه، نام کاربری و رمز؛ کلید ۲ منوی IVR', bkg ? (bkg.enabled ? 'فعال · کد ' + (bkg.code || '—') + (s.bkgData.status.listening ? '' : ' · سرویس متوقف') : 'غیرفعال') : '…', bkg && bkg.enabled ? (s.bkgData.status.listening ? ok : '#b42318') : off, G),
         card('vcrm', 'سامانه بیماران (نام تماس‌گیرنده)', I.user, 'نمایش نام بیمار روی گوشی و در پنل، از API سامانه بیماران کلینیک', crm ? (crm.enabled ? 'فعال · ' + (s.crmData.status.named || 0).toLocaleString('fa-IR') + ' نام' : 'غیرفعال') : '…', crm && crm.enabled ? ok : off, K),
         card('usage', 'مصرف توکن هوش مصنوعی', I.coin, 'توکن و هزینه دلاری هر روز، هر بخش و هر مدل؛ جدول قیمت', 'گزارش مصرف', null, K),
         card('vsms', 'پیامک', I.chat, 'دکمه‌های ارسال پیامک در هر تماس: یادآوری نوبت، لینک اپلیکیشن، آدرس و…؛ توکن پنل SHSMS و قالب‌ها', (s.smsBtns && s.smsBtns.enabled) ? (s.smsBtns.dryRun ? 'حالت آزمایشی' : 'فعال') + ' · ' + s.smsBtns.buttons.length + ' دکمه' : 'غیرفعال', s.smsBtns && s.smsBtns.enabled ? ok : off, K),
@@ -574,7 +580,7 @@ class LiveApp extends React.Component {
         card('vbackup', 'بکاپ و بازیابی', I.db, 'بکاپ گرفتن از بخش‌های دلخواه، دانلود و بازیابی', bks ? bks.length + ' بکاپ' + (s.bk.schedule && s.bk.schedule.enabled ? ' · خودکار فعال' : '') : '…', null, G),
       ] },
     ];
-    const TITLES = { vext: 'داخلی‌ها', vtrunk: 'ترانک‌ها', vqueue: 'صف‌ها', vivr: 'منوهای IVR', vsound: 'صداها', vroute: 'مسیرهای ورودی', vout: 'مسیرهای خروجی', vtime: 'شرایط و گروه‌های زمانی', vring: 'گروه زنگ', vfollow: 'دنبال‌کردن تماس', vblack: 'لیست سیاه', vsurvey: 'نظرسنجی بعد از تماس', vai: 'هوش مصنوعی', vcrm: 'سامانه بیماران (نام تماس‌گیرنده)', vagent: 'دستیار هوشمند تلفنی', usage: 'مصرف توکن هوش مصنوعی', vapi: 'ارسال تماس‌ها (API)', vbackup: 'بکاپ و بازیابی' };
+    const TITLES = { vext: 'داخلی‌ها', vtrunk: 'ترانک‌ها', vqueue: 'صف‌ها', vivr: 'منوهای IVR', vsound: 'صداها', vroute: 'مسیرهای ورودی', vout: 'مسیرهای خروجی', vtime: 'شرایط و گروه‌های زمانی', vring: 'گروه زنگ', vfollow: 'دنبال‌کردن تماس', vblack: 'لیست سیاه', vsurvey: 'نظرسنجی بعد از تماس', vai: 'هوش مصنوعی', vbook: 'نوبت‌دهی تلفنی', vcrm: 'سامانه بیماران (نام تماس‌گیرنده)', vagent: 'دستیار هوشمند تلفنی', usage: 'مصرف توکن هوش مصنوعی', vapi: 'ارسال تماس‌ها (API)', vbackup: 'بکاپ و بازیابی' };
     TITLES.users = 'کاربران و دسترسی‌ها';
     TITLES.tenants = 'مستأجرها و تخصیص DID';
     TITLES.dids = 'فهرست کامل DID';
@@ -801,6 +807,547 @@ class LiveApp extends React.Component {
       ivrT: { bg: f.codeInIvr !== false ? '#8DC63F' : '#d9dad6', j: f.codeInIvr !== false ? 'flex-end' : 'flex-start' }, togIvr: () => setF({ codeInIvr: f.codeInIvr === false }),
       recT: { bg: f.record !== false ? '#8DC63F' : '#d9dad6', j: f.record !== false ? 'flex-end' : 'flex-start' }, togRec: () => setF({ record: f.record === false }),
       txT: { bg: f.keepTranscript !== false ? '#8DC63F' : '#d9dad6', j: f.keepTranscript !== false ? 'flex-end' : 'flex-start' }, togTx: () => setF({ keepTranscript: f.keepTranscript === false }),
+    } };
+  }
+
+  /** The stages of a booking call, as the server's report counts them (booking.ts STAGES). */
+  bookStages() {
+    return [['enter', 'ورود به منو'], ['treated', 'سؤال اول (ویزیت اول)'], ['times', 'شنیدن زمان خالی'], ['chosen', 'انتخاب زمان'], ['nat', 'کد ملی'], ['mobile', 'تأیید موبایل'], ['booked', 'ثبت نوبت'], ['survey', 'نظرسنجی']];
+  }
+
+  bookRange(key) {
+    const n = { today: [0, 0], yesterday: [1, 1], d7: [6, 0], d30: [29, 0], d90: [89, 0] }[key] || [29, 0];
+    return { from: jAdd(-n[0]), to: jAdd(-n[1]) };
+  }
+
+  // ---- «گزارش نوبت‌دهی» (reports): funnel, where callers stop, days, hours, choices, surveys, errors
+  async loadBookingReport() {
+    const range = this.state.brRange || 'today';
+    let from, to;
+    if (range === 'custom') {
+      from = this.state.brFrom || TODAY; to = this.state.brTo || TODAY;
+      if (!from || !to) return;
+    } else {
+      ({ from, to } = this.bookRange(range));
+    }
+    const q = '?from=' + encodeURIComponent(from) + '&to=' + encodeURIComponent(to);
+    try {
+      const [r, c] = await Promise.all([api('/booking-report' + q), CAN('bookings') ? api('/booking-calls' + q).catch(() => null) : Promise.resolve(null)]);
+      this.setState({ brData: r, brCalls: c });
+    } catch (e) { this.toast('بارگذاری گزارش نوبت‌دهی ناموفق بود: ' + e.message); }
+  }
+
+  bookingReportVals(s) {
+    const { RES, fa } = this.bookMeta();
+    const d = s.brData;
+    const range = s.brRange || 'today';
+    const brFrom = s.brFrom || TODAY; const brTo = s.brTo || TODAY;
+    const pill = on => ({ bg: on ? '#0B2545' : '#fff', fg: on ? '#fff' : '#3A4A63', bd: on ? '#0B2545' : '#E3E8EF' });
+    const pct = (a, b) => (b ? fa(Math.round(a / b * 1000) / 10) + '٪' : '—');
+    const w = (n, max) => Math.max(n ? 2 : 0, Math.round(n / Math.max(1, max) * 100)) + '%';
+    const wd = date => { try { return new Intl.DateTimeFormat('fa-IR', { weekday: 'short' }).format(jToDate(date)); } catch { return ''; } };
+    const stop = s.brStop || '';
+    const calls = s.brCalls ? s.brCalls.items : [];
+    if (!d) return { brp: { loading: true, ready: false, ranges: [], kpis: [] } };
+    const T = d.totals;
+    const fMax = Math.max(1, ...d.funnel.map(x => x.n));
+    const sMax = Math.max(1, ...d.stops.map(x => x.n));
+    const dMax = Math.max(1, ...d.days.map(x => x.calls));
+    const hMax = Math.max(1, ...d.hours.map(x => x.calls));
+    const wMax = Math.max(1, ...d.weekdays.map(x => x.calls));
+    const WDN = ['شنبه', 'یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه'];
+    const sv = d.survey, svMax = Math.max(1, ...sv.dist.map(x => x.count));
+    const oKeys = ['1', '2', '3', '4', '5+'], oMax = Math.max(1, ...oKeys.map(k => d.offersToYes[k] || 0));
+    const rMax = Math.max(1, ...d.results.map(x => x.n));
+    const stuck = calls.filter(r => r.stop === stop);
+    const LAT = { apiTimes: 'استعلام زمان‌های خالی', apiStore: 'ثبت نوبت', apiTrack: 'استعلام با کد پیگیری', apiCancel: 'لغو نوبت', apiApprove: 'تأیید یادآوری', apiMata: 'پیامک لینک ماتا' };
+    const SENT = { positive: ['مثبت', '#0A5C5B'], neutral: ['خنثی', '#3A4A63'], negative: ['منفی', '#b42318'] };
+    const sTot = Object.values(sv.sentiment).reduce((a, b) => a + b, 0);
+    const { from, to } = range === 'custom' ? { from: brFrom, to: brTo } : this.bookRange(range);
+    return { brp: {
+      loading: false, ready: true,
+      ranges: [['today', 'امروز'], ['yesterday', 'دیروز'], ['d7', '۷ روز'], ['d30', '۳۰ روز'], ['d90', '۹۰ روز'], ['custom', 'بازه دلخواه']].map(([k, label]) => ({ label, ...pill(range === k), pick: () => this.setState({ brRange: k, brData: null, brStop: '' }) })),
+      isCustom: range === 'custom', brFrom, brTo,
+      setFrom: v => this.setState({ brFrom: v, brData: null }),
+      setTo: v => this.setState({ brTo: v, brData: null }),
+      rangeText: fa(d.from) + ' تا ' + fa(d.to),
+      excel: () => { const a = document.createElement('a'); a.href = api.url('/booking-report/export', { from, to }); a.click(); },
+      kpis: [
+        { label: 'تماس با نوبت‌دهی', value: fa(T.calls), sub: fa(T.callers) + ' شماره یکتا', color: '#16213A' },
+        { label: 'وارد ثبت نوبت شدند', value: fa(T.book), sub: 'بیمار جدید (ویزیت اول)', color: '#1D4E89' },
+        { label: 'نوبت گرفتند', value: fa(T.booked), sub: 'نرخ تبدیل ' + (T.conv == null ? '—' : fa(T.conv) + '٪'), color: '#0A5C5B' },
+        { label: 'نوبت نگرفتند', value: fa(T.notBooked), sub: fa(T.todo) + ' پیگیری‌نشده', color: '#b42318' },
+        { label: 'بیمار قبلی · لینک ماتا', value: fa(T.mata), sub: fa(T.mataSent) + ' پیامک ارسال شد', color: '#6a4b9c' },
+        { label: 'پیگیری با کد', value: fa(T.follow), sub: fa(T.followFound) + ' نوبت پیدا شد · ' + fa(T.cancelled) + ' لغو', color: '#8a5a00' },
+        { label: 'تماس یادآوری', value: fa(T.reminders), sub: fa(T.confirmed) + ' تأیید', color: '#3A4A63' },
+        { label: 'نظرسنجی', value: T.surveyAvg == null ? '—' : fa(T.surveyAvg) + ' از ۵', sub: fa(T.surveys) + ' پاسخ', color: '#d48806' },
+        { label: 'میانگین زمان پیشنهادی تا تأیید', value: T.avgOffers == null ? '—' : fa(T.avgOffers), sub: 'زمان', color: '#16213A' },
+        { label: 'مدت تماس منجر به نوبت', value: T.avgSecsBooked == null ? '—' : fa(Math.floor(T.avgSecsBooked / 60)) + ':' + fa(String(T.avgSecsBooked % 60).padStart(2, '0')), sub: 'میانگین همه: ' + (T.avgSecsAll == null ? '—' : fa(T.avgSecsAll) + ' ثانیه'), color: '#16213A' },
+        { label: 'خطای سامانه نوبت‌دهی', value: fa(T.errors), color: T.errors ? '#b42318' : '#16213A' },
+      ],
+      funnel: d.funnel.map((x, i, a) => ({ label: x.label, n: fa(x.n), w: w(x.n, fMax), pct: pct(x.n, a[0].n), drop: i && a[i - 1].n > x.n ? fa(a[i - 1].n - x.n) + ' نفر' : '', hasDrop: !!(i && a[i - 1].n > x.n), col: x.key === 'booked' ? '#0E7C7B' : x.key === 'survey' ? '#d48806' : '#2a78d6' })),
+      stops: d.stops.map(x => ({ label: x.label, n: fa(x.n), w: w(x.n, sMax), on: stop === x.key, bd: stop === x.key ? '#0B2545' : '#E3E8EF', bg: stop === x.key ? '#F2F6FB' : '#fff', pct: pct(x.n, T.notBooked), pick: () => this.setState({ brStop: stop === x.key ? '' : x.key }) })),
+      hasStuck: !!stop, stuckTitle: stop ? 'تماس‌هایی که در «' + (Object.fromEntries(this.bookStages())[stop] || stop) + '» ماندند · ' + fa(stuck.length) : '',
+      stuckEmpty: !!stop && !stuck.length, noCalls: !!stop && !s.brCalls,
+      stuck: stuck.slice(0, 60).map(r => { const x = RES[r.result] || [r.result, '#EEF1F5', '#3A4A63']; return { when: fa(r.date) + ' · ' + fa(r.time), name: r.name || 'شماره ناشناس', phone: fa(r.caller || r.mobile || '—'), resText: x[0], resBg: x[1], resFg: x[2], open: () => this.openBooking(r.id), call: () => this.startCall({ name: r.name || r.caller, phone: r.caller, phoneRaw: r.caller, vmId: null }), canCall: !!r.caller }; }),
+      hasDays: d.days.length > 0, noDays: !d.days.length,
+      days: d.days.map(x => ({ date: fa(x.date.slice(5)), wd: wd(x.date), calls: fa(x.calls), h: Math.round(x.calls / dMax * 100) + '%',
+        hb: Math.round(x.booked / dMax * 100) + '%', hn: Math.round(x.notBooked / dMax * 100) + '%', hm: Math.round((x.mata + x.follow) / dMax * 100) + '%',
+        tip: x.date + ' · تماس ' + x.calls + ' · نوبت ' + x.booked + ' · نگرفتند ' + x.notBooked + ' · ماتا/پیگیری ' + (x.mata + x.follow) })),
+      dayRows: d.days.slice().reverse().map(x => ({ date: fa(x.date), wd: wd(x.date), calls: fa(x.calls), callers: fa(x.callers), book: fa(x.book), booked: fa(x.booked), notBooked: fa(x.notBooked), conv: pct(x.booked, x.book),
+        mata: fa(x.mata), follow: fa(x.follow), cancelled: fa(x.cancelled), reminders: fa(x.reminders), survey: x.surveyAvg == null ? '—' : fa(x.surveyAvg), errors: fa(x.errors),
+        stops: d.stops.map(st => ({ n: x.stops[st.key] ? fa(x.stops[st.key]) : '·', fg: x.stops[st.key] ? '#b42318' : '#C3CBD6' })) })),
+      stopHeads: d.stops.map(x => ({ label: x.label })),
+      hours: d.hours.map(x => ({ label: fa(x.h), h: Math.round(x.calls / hMax * 100) + '%', hb: Math.round(x.booked / hMax * 100) + '%', tip: 'ساعت ' + x.h + ' · ' + x.calls + ' تماس · ' + x.booked + ' نوبت', n: x.calls ? fa(x.calls) : '' })),
+      weekdays: d.weekdays.map(x => ({ label: WDN[x.i], n: fa(x.calls), b: fa(x.booked), w: w(x.calls, wMax), wb: w(x.booked, wMax) })),
+      offers: oKeys.map(k => ({ label: k === '5+' ? '۵ و بیشتر' : fa(k), n: fa(d.offersToYes[k] || 0), w: w(d.offersToYes[k] || 0, oMax) })),
+      keyUse: [['next', 'زمان بعدی (۲)'], ['nextDay', 'روز بعد (۳)'], ['back', 'برگشت (*)'], ['silent', 'بدون پاسخ']].map(([k, label]) => ({ label, n: fa(d.keys[k] || 0) })),
+      svDist: sv.dist.slice().reverse().map(x => ({ label: '★'.repeat(x.n), n: fa(x.count), w: w(x.count, svMax), col: x.n >= 4 ? '#0E7C7B' : x.n === 3 ? '#d48806' : '#d92d20' })),
+      svWithText: fa(sv.withText), hasSent: sTot > 0,
+      sent: Object.entries(SENT).map(([k, [label, col]]) => ({ label, col, n: fa(sv.sentiment[k] || 0), w: sTot ? Math.round((sv.sentiment[k] || 0) / sTot * 100) + '%' : '0%' })),
+      hasCats: sv.cats.length > 0, cats: sv.cats.map(c => ({ label: c.name, n: fa(c.n), w: w(c.n, Math.max(...sv.cats.map(x => x.n))) })),
+      goSurveys: () => this.setState({ page: 'bsurvey', bsRange: range === 'yesterday' ? 'd7' : range }),
+      results: d.results.map(x => { const r = RES[x.key] || [x.label, '#EEF1F5', '#3A4A63']; return { label: x.label, n: fa(x.n), w: w(x.n, rMax), col: r[2] }; }),
+      hasLatency: d.latency.length > 0, latency: d.latency.map(x => ({ label: LAT[x.key] || x.key, ms: x.ms == null ? '—' : fa((x.ms / 1000).toFixed(1)) + ' ثانیه', n: fa(x.n) })),
+      hasErrors: d.lastErrors.length > 0, errors: d.lastErrors.map(e => ({ when: fa(e.date) + ' · ' + fa(e.time), text: e.error || '', open: () => this.openBooking(e.id) })),
+      goCalls: () => this.setState({ page: 'bookings' }),
+    } };
+  }
+
+  // ---- «نظرسنجی نوبت‌دهی» (AI menu): survey comments as text, grouped by the AI
+  async loadBookingSurveys() {
+    const { from, to } = this.bookRange(this.state.bsRange || 'today');
+    try { this.setState({ bsData: await api('/booking-surveys?from=' + encodeURIComponent(from) + '&to=' + encodeURIComponent(to)) }); }
+    catch (e) { this.toast('بارگذاری نظرسنجی‌ها ناموفق بود: ' + e.message); }
+  }
+
+  async reanalyzeSurvey(id) {
+    this.setState(st => ({ bsBusy: { ...(st.bsBusy || {}), [id]: true } }));
+    try {
+      const r = await api('/booking-surveys/' + id + '/analyze', {});
+      this.setState(st => ({ bsData: st.bsData ? { ...st.bsData, items: st.bsData.items.map(x => (x.id === id ? { ...x, ...r } : x)) } : st.bsData }));
+      this.toast(r.state === 'done' ? 'تحلیل شد' : r.state === 'empty' ? 'پیام صوتی خالی بود' : 'تحلیل ناموفق بود: ' + (r.error || ''));
+    } catch (e) { this.toast('تحلیل ناموفق بود: ' + e.message); }
+    this.setState(st => ({ bsBusy: { ...(st.bsBusy || {}), [id]: false } }));
+  }
+
+  bookingSurveysVals(s) {
+    const { fa } = this.bookMeta();
+    const d = s.bsData;
+    const range = s.bsRange || 'today';
+    const f = { score: 'all', sent: 'all', q: '', ...(s.bsF || {}) };
+    const setF = o => this.setState({ bsF: { ...f, ...o } });
+    const pill = on => ({ bg: on ? '#0B2545' : '#fff', fg: on ? '#fff' : '#3A4A63', bd: on ? '#0B2545' : '#E3E8EF' });
+    const ranges = [['today', 'امروز'], ['d7', '۷ روز'], ['d30', '۳۰ روز'], ['d90', '۹۰ روز']].map(([k, label]) => ({ label, ...pill(range === k), pick: () => this.setState({ bsRange: k, bsData: null }) }));
+    if (!d) return { bsv: { loading: true, ready: false, ranges } };
+    const SENT = { positive: ['مثبت', '#E3F2F1', '#0A5C5B'], neutral: ['خنثی', '#EEF1F5', '#3A4A63'], negative: ['منفی', '#fdeceb', '#b42318'] };
+    const SC = { all: () => true, low: x => x.score <= 2, mid: x => x.score === 3, high: x => x.score >= 4 };
+    const q = f.q.trim();
+    const items = d.items.filter(x => (SC[f.score] || SC.all)(x) && (f.sent === 'all' || (x.ai && x.ai.sentiment === f.sent)) && (!q || (x.text || '').includes(q) || (x.ai && (x.ai.summary || '').includes(q)) || (x.caller || '').includes(q.replace(/\s/g, '')) || (x.name || '').includes(q)));
+    const view = x => {
+      const sn = x.ai ? SENT[x.ai.sentiment] || SENT.neutral : null, sid = 'bsv-' + x.id, playing = s.sndPlay === sid, busy = !!(s.bsBusy || {})[x.id];
+      const st = { done: '', queued: 'در صف تحلیل…', none: 'تحلیل نشده', failed: 'تحلیل ناموفق: ' + (x.error || ''), empty: 'پیام صوتی خالی بود (بیمار چیزی نگفت)' }[x.state] ?? '';
+      return {
+        id: x.id, when: fa(x.date) + ' · ' + fa(x.time), name: x.name || 'شماره ناشناس', phone: fa(x.caller || x.mobile || '—'),
+        stars: '★'.repeat(x.score) + '☆'.repeat(5 - x.score), starCol: x.score >= 4 ? '#0E7C7B' : x.score === 3 ? '#d48806' : '#d92d20',
+        hasText: !!x.text, text: x.text, hasAi: !!x.ai, sum: x.ai ? x.ai.summary : '', action: x.ai ? x.ai.action : '', hasAction: !!(x.ai && x.ai.action && !/نیاز به اقدام ندارد/.test(x.ai.action)),
+        topics: x.ai ? x.ai.topics.map(t => ({ t })) : [], hasSent: !!sn, sentText: sn ? sn[0] : '', sentBg: sn ? sn[1] : '', sentFg: sn ? sn[2] : '',
+        needsCall: !!(x.ai && x.ai.needsCall), hasState: !!st, stateText: st, stateFg: x.state === 'failed' ? '#b42318' : '#7A889C',
+        canRetry: x.hasRec && x.state !== 'queued' && x.state !== 'empty' && CAN('bsurvey', 'edit'), retryText: busy ? 'در حال تحلیل…' : x.state === 'done' ? 'تحلیل دوباره' : 'تحلیل با هوش مصنوعی', retry: () => !busy && this.reanalyzeSurvey(x.id),
+        hasRec: x.hasRec, playing, notPlaying: !playing, play: () => this.playSound({ id: sid, url: api.url('/booking-calls/' + x.id + '/survey') }),
+        hasSlot: !!x.slot, slot: fa(x.slot), code: fa(x.code || ''), open: () => this.openBooking(x.id),
+        call: () => this.startCall({ name: x.name || x.caller, phone: x.caller || x.mobile, phoneRaw: x.caller || x.mobile, vmId: null }), canCall: !!(x.caller || x.mobile),
+      };
+    };
+    const groups = [
+      ...d.cats.map(c => ({ c, list: items.filter(x => x.ai && x.ai.category === c.id) })),
+      { c: { id: '_wait', name: 'در انتظار تحلیل / بدون متن' }, list: items.filter(x => x.hasRec && !x.ai) },
+      { c: { id: '_none', name: 'فقط امتیاز (بدون پیام صوتی)' }, list: items.filter(x => !x.hasRec) },
+    ].filter(g => g.list.length).sort((a, b) => b.list.length - a.list.length);
+    const avg = l => (l.length ? fa(Math.round(l.reduce((a, x) => a + x.score, 0) / l.length * 10) / 10) : '—');
+    const open = s.bsOpen || {};
+    const all = d.items, withAi = all.filter(x => x.ai);
+    return { bsv: {
+      loading: false, ready: true, ranges, rangeText: fa(d.from) + ' تا ' + fa(d.to),
+      kpis: [
+        { label: 'نظرسنجی', value: fa(all.length), color: '#16213A' }, { label: 'میانگین امتیاز', value: avg(all) + ' از ۵', color: '#d48806' },
+        { label: 'با پیام صوتی', value: fa(all.filter(x => x.hasRec).length), color: '#1D4E89' }, { label: 'متن استخراج‌شده', value: fa(all.filter(x => x.text).length), color: '#0A5C5B' },
+        { label: 'نظر منفی', value: fa(withAi.filter(x => x.ai.sentiment === 'negative').length), color: '#b42318' }, { label: 'نیاز به تماس', value: fa(withAi.filter(x => x.ai.needsCall).length), color: '#8a5a00' },
+      ],
+      scores: [['all', 'همه امتیازها'], ['low', '★ ۱ و ۲'], ['mid', '★ ۳'], ['high', '★ ۴ و ۵']].map(([k, label]) => ({ label, ...pill(f.score === k), pick: () => setF({ score: k }) })),
+      sents: [['all', 'همه'], ['negative', 'منفی'], ['neutral', 'خنثی'], ['positive', 'مثبت']].map(([k, label]) => ({ label, ...pill(f.sent === k), pick: () => setF({ sent: k }) })),
+      q: f.q, setQ: e => setF({ q: e.target.value }),
+      empty: !items.length,
+      groups: groups.map(g => {
+        const neg = g.list.filter(x => x.ai && x.ai.sentiment === 'negative').length, pos = g.list.filter(x => x.ai && x.ai.sentiment === 'positive').length, n = g.list.length;
+        const isOpen = open[g.c.id] !== false;
+        return { name: g.c.name, n: fa(n), avg: avg(g.list), wPos: Math.round(pos / n * 100) + '%', wNeg: Math.round(neg / n * 100) + '%', isOpen, toggle: () => this.setState({ bsOpen: { ...open, [g.c.id]: !isOpen } }), arrow: isOpen ? '▾' : '▸', items: g.list.map(view) };
+      }),
+    } };
+  }
+
+  // ---- «نوبت‌دهی تلفنی»: Dr. Amiri's booking line (FastAGI, the old Issabel IVR's scenario and recordings)
+  async loadBooking() {
+    try {
+      const d = await api('/booking');
+      this.setState(st => ({ bkgData: d, bkgForm: st.bkgForm && st.page === 'vbook' && st.bkgLoaded ? st.bkgForm : { ...d.settings, pass: '' }, bkgLoaded: true }));
+    } catch (e) { this.toast('بارگذاری تنظیمات نوبت‌دهی ناموفق بود: ' + e.message); }
+  }
+
+  bookingVals(s) {
+    const d = s.bkgData, st = d ? d.status : null;
+    const f = s.bkgForm || { enabled: false, code: '*643', trackCode: '*644', baseUrl: '', user: '', pass: '', apiTimeout: 12, doctorId: '4', placeId: '1', kind: '1', askTreated: true, allowCancel: true, survey: true, surveyMaxSec: 30, digitTimeout: 6, retries: 3, backDest: '', fallback: '', reminders: false, remindRetries: 2, remindRetryMin: 60, remindRing: 60 };
+    const setF = o => this.setState({ bkgForm: { ...f, ...o } });
+    const NUM = ['apiTimeout', 'surveyMaxSec', 'digitTimeout', 'retries', 'remindRetries', 'remindRetryMin', 'remindRing'];
+    const fa = n => (+n || 0).toLocaleString('fa-IR');
+    const tg = on => ({ bg: on ? '#0E7C7B' : '#C9D3E3', j: on ? 'flex-end' : 'flex-start' });
+    const persist = async extra => {
+      const r = await api('/booking', { ...f, ...(extra || {}) }, 'PUT');
+      this.setState(x => ({ bkgData: { ...(x.bkgData || { status: {}, recent: [] }), settings: r }, bkgForm: { ...f, ...r, pass: '' } }));
+      return r;
+    };
+    const KIND = { book: 'ثبت نوبت', mata: 'لینک ماتا', follow: 'پیگیری', remind: 'تماس یادآوری', cancelnotice: 'اطلاع لغو', none: '—' };
+    const RES = {
+      booked: ['نوبت ثبت شد', '#eaf4dc', '#3d6a0c'], link_sent: ['لینک ارسال شد', '#eaf4dc', '#3d6a0c'], found: ['نوبت اعلام شد', '#e5eff7', '#1D4E89'],
+      confirmed: ['تأیید شد', '#eaf4dc', '#3d6a0c'], cancelled: ['لغو شد', '#fbf1dc', '#8a5a00'], notified: ['اطلاع داده شد', '#e5eff7', '#1D4E89'],
+      duplicate: ['نوبت تکراری', '#fbf1dc', '#8a5a00'], not_booked: ['ثبت نشد', '#fdeceb', '#b42318'], not_found: ['نوبت پیدا نشد', '#fbf1dc', '#8a5a00'],
+      inactive: ['نوبت فعال نیست', '#fbf1dc', '#8a5a00'], no_slots: ['زمان خالی نبود', '#fbf1dc', '#8a5a00'], invalid: ['ورودی نامعتبر / بی‌پاسخ', '#EAEFF5', '#3A4A63'],
+      back: ['برگشت به منو', '#EAEFF5', '#3A4A63'], hangup: ['قطع توسط تماس‌گیرنده', '#EAEFF5', '#3A4A63'], error: ['خطای سامانه نوبت‌دهی', '#fdeceb', '#b42318'],
+    };
+    const t = s.bkgTest;
+    const dests = this.mkDests(s).filter(x => x.id !== 'book' && x.id !== 'booktrack' && x.id !== 'hang');
+    const host = typeof window !== 'undefined' ? window.location.origin : '';
+    return { bk2: {
+      f, onT: tg(f.enabled), onLabel: f.enabled ? 'فعال' : 'غیرفعال', tog: () => setF({ enabled: !f.enabled }),
+      set: Object.fromEntries(Object.keys(f).map(k => [k, e => setF({ [k]: NUM.includes(k) ? (parseInt(e.target.value, 10) || 0) : e.target.value })])),
+      treatedT: tg(f.askTreated !== false), togTreated: () => setF({ askTreated: f.askTreated === false }),
+      cancelT: tg(f.allowCancel !== false), togCancel: () => setF({ allowCancel: f.allowCancel === false }),
+      surveyT: tg(f.survey !== false), togSurvey: () => setF({ survey: f.survey === false }),
+      remindT: tg(!!f.reminders), togRemind: () => setF({ reminders: !f.reminders }), remindOn: !!f.reminders,
+      passPh: d && d.settings.hasPass ? 'ذخیره‌شده (برای تغییر، رمز جدید را وارد کنید)' : 'رمز API',
+      backDests: [{ id: '', label: 'قطع تماس' }, ...dests], dests: [{ id: '', label: 'قطع تماس (بعد از «آرزوی سلامتی»)' }, ...dests],
+      remindUrl: host + ((d && d.remindUrl) || '/api/booking/remind'),
+      token: (d && d.settings.remindToken) || '— (با روشن کردن و ذخیره ساخته می‌شود)',
+      newToken: async () => { try { await persist({ newToken: true }); this.toast('توکن جدید ساخته شد؛ آن را در سامانه نوبت‌دهی هم عوض کنید'); } catch (e) { this.toast('ساخت توکن ناموفق بود: ' + e.message); } },
+      kpis: [
+        { label: 'سرویس', value: st ? (st.listening ? (st.sounds ? 'در حال اجرا' : 'صداها نصب نشده') : 'متوقف') : '…', color: st && st.listening && st.sounds ? '#0A5C5B' : '#b42318' },
+        { label: 'نوبت ثبت‌شده (۳۰ روز)', value: st ? fa(st.booked30) : '…', color: '#16213A' },
+        { label: 'پیگیری (۳۰ روز)', value: st ? fa(st.follow30) : '…', color: '#16213A' },
+        { label: 'لغو (۳۰ روز)', value: st ? fa(st.cancelled30) : '…', color: '#16213A' },
+        { label: 'تماس یادآوری (۳۰ روز)', value: st ? fa(st.reminders30) : '…', color: '#16213A' },
+        { label: 'خطای سامانه (۳۰ روز)', value: st ? fa(st.errors30) : '…', color: st && st.errors30 ? '#b42318' : '#16213A' },
+      ],
+      warn: !!(d && d.settings.enabled && st && !(st.listening && st.sounds)),
+      save: async () => {
+        try { const r = await persist(); this.toast(r.enabled ? 'ذخیره شد؛ نوبت‌دهی فعال است (کد تست ' + (r.code || '—') + '، پیگیری ' + (r.trackCode || '—') + ')' : 'ذخیره شد (نوبت‌دهی خاموش است)'); setTimeout(() => this.loadBooking(), 1500); }
+        catch (e) { this.toast('ذخیره ناموفق بود: ' + e.message); }
+      },
+      testBusy: !!s.bkgBusy, testLabel: s.bkgBusy ? 'در حال استعلام…' : 'ذخیره و تست اتصال',
+      test: async () => {
+        this.setState({ bkgBusy: true, bkgTest: null });
+        try { await persist(); const r = await api('/booking/test', {}); this.setState({ bkgTest: r, bkgBusy: false }); }
+        catch (e) { this.setState({ bkgTest: { ok: false, error: e.message }, bkgBusy: false }); }
+      },
+      hasTest: !!t, testOk: !!(t && t.ok), testBad: !!(t && !t.ok),
+      testText: t ? (t.ok ? (t.count ? 'اتصال برقرار است · پزشک ' + fa(t.doctor) + ' · ' + fa(t.count) + ' زمان خالی در ' + fa(t.days) + ' روز · اولین‌ها: ' + t.times.join('، ') : 'اتصال برقرار است ولی زمان خالی نیست') + ' (' + fa(t.ms) + ' میلی‌ثانیه)' : t.error) : '',
+      goIvr: () => this.setState({ page: 'vivr' }),
+      hasRecent: !!(d && d.recent.length), noRecent: !(d && d.recent.length),
+      recent: (d ? d.recent : []).map(r => {
+        const x = RES[r.result] || [r.result, '#EAEFF5', '#3A4A63'];
+        return { ...r, when: r.date + ' · ' + r.time, who: r.caller || r.mobile || '—', kindText: KIND[r.kind] || r.kind,
+          resText: x[0], resBg: x[1], resFg: x[2], detail: [r.slot, r.code ? 'کد ' + r.code : '', r.survey ? 'نظرسنجی ' + fa(r.survey) + ' از ۵' : ''].filter(Boolean).join(' · ') || (r.error || '—') };
+      }),
+    } };
+  }
+
+  // ---- «تماس‌های نوبت‌دهی»: every call on the booking line, its path step by step, daily numbers, follow-up
+  bookMeta() {
+    const RES = {
+      booked: ['نوبت گرفت', '#E3F2F1', '#0A5C5B'], link_sent: ['لینک ماتا ارسال شد', '#E2ECFA', '#1D4E89'], found: ['نوبت اعلام شد', '#E2ECFA', '#1D4E89'],
+      confirmed: ['نوبت را تأیید کرد', '#E3F2F1', '#0A5C5B'], cancelled: ['نوبت لغو شد', '#fbf1dc', '#8a5a00'], notified: ['اطلاع داده شد', '#E2ECFA', '#1D4E89'],
+      duplicate: ['نوبت تکراری', '#fbf1dc', '#8a5a00'], not_booked: ['نوبت ثبت نشد', '#fdeceb', '#b42318'], not_found: ['نوبت پیدا نشد', '#fbf1dc', '#8a5a00'],
+      inactive: ['نوبت فعال نیست', '#fbf1dc', '#8a5a00'], no_slots: ['زمان خالی نبود', '#fbf1dc', '#8a5a00'], invalid: ['نیمه‌کاره رها کرد', '#EEF1F5', '#3A4A63'],
+      back: ['برگشت به منو', '#EEF1F5', '#3A4A63'], hangup: ['وسط کار قطع کرد', '#EEF1F5', '#3A4A63'], error: ['خطای سامانه نوبت‌دهی', '#fdeceb', '#b42318'],
+    };
+    const KIND = { book: 'ثبت نوبت', mata: 'بیمار قبلی · لینک ماتا', follow: 'پیگیری با کد', remind: 'تماس یادآوری', cancelnotice: 'اطلاع لغو', none: 'نوبت‌دهی' };
+    const FOL = { todo: ['پیگیری نشده', '#fdeceb', '#b42318'], called: ['تماس گرفته شد', '#fbf1dc', '#8a5a00'], done: ['پیگیری تمام شد', '#E3F2F1', '#0A5C5B'] };
+    // how far a booking call got (the progress strip of each row)
+    const MILE = [['treated', 'سؤال اول'], ['apiTimes', 'زمان خالی'], ['chooseTime', 'انتخاب زمان'], ['codeMeli', 'کد ملی'], ['mobileConfirm', 'موبایل'], ['apiStore', 'ثبت نوبت'], ['surveyScore', 'نظرسنجی']];
+    const fa = n => String(n ?? '').replace(/\d/g, x => '۰۱۲۳۴۵۶۷۸۹'[x]);
+    return { RES, KIND, FOL, MILE, fa };
+  }
+
+  async loadBookingCalls() {
+    const range = this.state.bcRange || 'today';
+    let from, to;
+    if (range === 'custom') {
+      from = this.state.bcFrom; to = this.state.bcTo;
+      if (!from || !to) return;
+    } else {
+      if (range === 'yesterday') { from = jAdd(-1); to = jAdd(-1); }
+      else { const days = { today: 0, d7: 6, d30: 29, d90: 89 }[range] ?? 29; from = jAdd(-days); to = TODAY; }
+    }
+    try { const d = await api('/booking-calls?from=' + encodeURIComponent(from) + '&to=' + encodeURIComponent(to)); this.setState({ bcData: d }); }
+    catch (e) { this.toast('بارگذاری تماس‌های نوبت‌دهی ناموفق بود: ' + e.message); }
+  }
+
+  async openBooking(id) {
+    this.setState({ bcOpen: id, bcDetail: null, bcFol: null });
+    try { const d = await api('/booking-calls/' + id); this.setState(st => (st.bcOpen === id ? { bcDetail: d, bcFol: { follow: d.follow, note: d.followNote || '', busy: false } } : null)); }
+    catch (e) { this.toast(e.message); this.setState({ bcOpen: null }); }
+  }
+
+  async saveBookingFollow(id, follow, note, quiet) {
+    try {
+      const r = await api('/booking-calls/' + id + '/follow', { follow, note }, 'PUT');
+      this.setState(st => ({
+        bcDetail: st.bcDetail && st.bcDetail.id === id ? { ...st.bcDetail, ...r } : st.bcDetail, bcFol: st.bcOpen === id ? { follow: r.follow, note: r.followNote || '', busy: false } : st.bcFol,
+        bcData: st.bcData ? { ...st.bcData, items: st.bcData.items.map(x => (x.id === id ? { ...x, follow: r.follow, followNote: r.followNote || '' } : x)) } : st.bcData,
+      }));
+      if (!quiet) this.toast('پیگیری ثبت شد');
+    } catch (e) { this.toast('ثبت پیگیری ناموفق بود: ' + e.message); this.setState(st => ({ bcFol: st.bcFol ? { ...st.bcFol, busy: false } : null })); }
+  }
+
+  /** The booking line's mark on a call row (call lists and the patient file). */
+  bookBadge(c) {
+    const b = c.book;
+    if (!b) return { hasBook: false };
+    const { RES, KIND } = this.bookMeta();
+    const r = RES[b.result] || [b.result, '#EEF1F5', '#3A4A63'];
+    const ok = b.result === 'booked' || b.result === 'link_sent' || b.result === 'found' || b.result === 'confirmed';
+    return { hasBook: true, noRef: false, bookText: (b.kind === 'follow' ? 'پیگیری: ' : 'نوبت‌دهی: ') + r[0], bookBg: ok ? '#E3F2F1' : r[1], bookFg: ok ? '#0A5C5B' : r[2], bookBd: ok ? '#9FCFCC' : '#E3E8EF',
+      bookTip: [KIND[b.kind], b.code ? 'کد پیگیری ' + b.code : '', b.slot].filter(Boolean).join(' · '), onBookOpen: () => this.openBooking(b.id) };
+  }
+
+  bookingCallsVals(s) {
+    const { RES, KIND, FOL, MILE, fa } = this.bookMeta();
+    const d = s.bcData;
+    const f = { tab: 'all', q: '', more: 0, stop: '', ...(s.bcF || {}) };
+    const setF = o => this.setState({ bcF: { ...f, more: 0, ...o } });
+    const range = s.bcRange || 'today';
+    const STOPS = this.bookStages().filter(([k]) => k !== 'enter' && k !== 'survey');
+    const pill = on => ({ bg: on ? '#0B2545' : '#fff', fg: on ? '#fff' : '#3A4A63', bd: on ? '#0B2545' : '#E3E8EF' });
+    const nb = r => r.kind === 'book' && !['booked', 'duplicate'].includes(r.result);
+    const TABS = [
+      ['all', 'همه', () => true], ['booked', 'نوبت گرفتند', r => r.result === 'booked'], ['todo', 'نوبت نگرفتند · پیگیری', r => nb(r) && r.follow !== 'done'],
+      ['follow', 'پیگیری و لغو با کد', r => r.kind === 'follow'], ['survey', 'نظرسنجی', r => !!r.survey], ['remind', 'یادآوری', r => r.kind === 'remind' || r.kind === 'cancelnotice'],
+      ['error', 'خطا', r => r.result === 'error'],
+    ];
+    const tab = TABS.find(x => x[0] === f.tab) || TABS[0];
+    const q = f.q.trim().replace(/\s/g, '');
+    const all = d ? d.items : [];
+    const items = all.filter(r => tab[2](r) && (!f.stop || r.stop === f.stop) && (!q || (r.caller || '').includes(q) || (r.mobile || '').includes(q) || (r.code || '').includes(q) || (r.name || '').includes(f.q.trim())));
+    const shown = items.slice(0, 80 + f.more * 80);
+    const tot = d ? d.total : null;
+    const pct = (a, b) => (b ? fa(Math.round(a / b * 100)) + '٪' : '—');
+    const wd = date => { try { return new Intl.DateTimeFormat('fa-IR', { weekday: 'long' }).format(jToDate(date)); } catch { return ''; } };
+    const maxCalls = d ? Math.max(1, ...d.days.map(x => x.calls)) : 1;
+    return { bc: {
+      loading: !d, ready: !!d,
+      ranges: [['today', 'امروز'], ['yesterday', 'دیروز'], ['d7', '۷ روز'], ['d30', '۳۰ روز'], ['d90', '۹۰ روز'], ['custom', 'بازه دلخواه']].map(([k, label]) => ({ label, ...pill(range === k), pick: () => this.setState({ bcRange: k, bcData: null }) })),
+      isCustom: range === 'custom', bcFrom: s.bcFrom || TODAY, bcTo: s.bcTo || TODAY,
+      setFrom: v => this.setState({ bcFrom: v, bcData: null }),
+      setTo: v => this.setState({ bcTo: v, bcData: null }),
+      rangeText: d ? fa(d.from) + ' تا ' + fa(d.to) : '',
+      kpis: tot ? [
+        { label: 'تماس با نوبت‌دهی', value: fa(tot.calls), sub: fa(tot.callers) + ' شماره یکتا', color: '#16213A' },
+        { label: 'نوبت گرفتند', value: fa(tot.booked), sub: 'نرخ تبدیل ' + pct(tot.booked, tot.booked + tot.notBooked), color: '#0A5C5B' },
+        { label: 'نوبت نگرفتند', value: fa(tot.notBooked), sub: fa(tot.todo) + ' در انتظار پیگیری', color: '#b42318' },
+        { label: 'لینک ماتا (بیمار قبلی)', value: fa(tot.mata), color: '#1D4E89' },
+        { label: 'پیگیری با کد / لغو', value: fa(tot.follow) + ' / ' + fa(tot.cancelled), color: '#6a4b9c' },
+        { label: 'نظرسنجی', value: tot.surveyAvg == null ? '—' : fa(tot.surveyAvg) + ' از ۵', sub: fa(tot.surveys) + ' پاسخ', color: '#8a5a00' },
+        { label: 'یادآوری / تأیید', value: fa(tot.reminders) + ' / ' + fa(tot.confirmed), color: '#3A4A63' },
+        { label: 'خطای سامانه', value: fa(tot.errors), color: tot.errors ? '#b42318' : '#16213A' },
+      ] : [],
+      hasDays: !!(d && d.days.length), noDays: !!d && !d.days.length,
+      days: d ? d.days.map(x => ({
+        date: fa(x.date), wd: wd(x.date), calls: fa(x.calls), callers: fa(x.callers), booked: fa(x.booked), notBooked: fa(x.notBooked), conv: pct(x.booked, x.booked + x.notBooked),
+        mata: fa(x.mata), follow: fa(x.follow), cancelled: fa(x.cancelled), survey: x.surveyAvg == null ? '—' : fa(x.surveyAvg), errors: fa(x.errors), errFg: x.errors ? '#b42318' : '#7A889C',
+        wAll: Math.round(x.calls / maxCalls * 100) + '%', wBooked: x.calls ? Math.round(x.booked / maxCalls * 100) + '%' : '0%',
+        pick: () => setF({ q: '', tab: 'all' }),
+      })) : [],
+      tabs: TABS.map(([k, label, fn]) => ({ label: label + ' ' + fa(all.filter(fn).length), ...pill(f.tab === k), pick: () => setF({ tab: k }) })),
+      q: f.q, setQ: e => setF({ q: e.target.value, tab: f.tab, stop: f.stop }),
+      stops: [['', 'همه مراحل'], ...STOPS].map(([k, label]) => ({ label: k ? 'ماند در «' + label + '» ' + fa(all.filter(r => tab[2](r) && r.stop === k).length) : label, ...pill(f.stop === k), pick: () => setF({ stop: k, tab: f.tab, q: f.q }) })),
+      empty: !!d && !items.length,
+      items: shown.map(r => {
+        const x = RES[r.result] || [r.result, '#EEF1F5', '#3A4A63'];
+        const fo = r.follow ? FOL[r.follow] : null;
+        const reached = MILE.filter(([k]) => r.steps.includes(k)).length;
+        return {
+          id: r.id, when: fa(r.date) + ' · ' + fa(r.time), name: r.name || 'شماره ناشناس', phone: fa(r.caller || r.mobile || '—'), kind: KIND[r.kind] || r.kind,
+          resText: x[0], resBg: x[1], resFg: x[2], hasSlot: !!r.slot, slot: fa(r.slot), hasCode: !!r.code, code: fa(r.code),
+          hasSurvey: !!r.survey, stars: '★'.repeat(r.survey || 0) + '☆'.repeat(5 - (r.survey || 0)), hasRec: r.hasSurveyRec,
+          isBook: r.kind === 'book', steps: MILE.map(([k, label], i) => ({ label, bg: i < reached ? (r.result === 'booked' ? '#0E7C7B' : '#2a78d6') : '#E3E8EF' })),
+          reachText: r.stop ? 'ماند در «' + (Object.fromEntries(STOPS)[r.stop] || r.stop) + '»' : r.kind === 'book' ? 'تا پایان' : '',
+          hasFollow: !!fo, folText: fo ? fo[0] : '', folBg: fo ? fo[1] : '', folFg: fo ? fo[2] : '',
+          stripe: r.result === 'booked' ? '#0E7C7B' : r.result === 'error' ? '#d92d20' : nb(r) ? '#F2B134' : '#C3CBD6',
+          bd: s.bcOpen === r.id ? '#0B2545' : '#E3E8EF', open: () => this.openBooking(r.id),
+          canCall: !!(r.caller || r.mobile) && nb(r), call: () => this.startCall({ name: r.name || r.caller, phone: r.caller || r.mobile, phoneRaw: r.caller || r.mobile, vmId: null }),
+        };
+      }),
+      hasMore: shown.length < items.length, moreText: 'نمایش بیشتر (' + fa(items.length - shown.length) + ' مورد دیگر)', more: () => this.setState({ bcF: { ...f, more: f.more + 1 } }),
+      reload: () => this.loadBookingCalls(),
+      excel: !d ? null : () => {
+        const RES2 = this.bookMeta().RES, KIND2 = this.bookMeta().KIND, FOL2 = this.bookMeta().FOL;
+        const header = ['تاریخ','ساعت','نام','شماره','نوع','نتیجه','نوبت','کد پیگیری','پیگیری','نظرسنجی','مرحله توقف'];
+        const rows = all.map(r => {
+          const res = RES2[r.result] ? RES2[r.result][0] : r.result;
+          const fol = r.follow ? (FOL2[r.follow] ? FOL2[r.follow][0] : r.follow) : '';
+          return [r.date, r.time, r.name || '', r.caller || r.mobile || '', KIND2[r.kind] || r.kind, res, r.slot || '', r.code || '', fol, r.survey ? String(r.survey) : '', r.stop || ''];
+        });
+        const csv = [header, ...rows].map(row => row.map(c => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\n');
+        const bom = '﻿';
+        const blob = new Blob([bom + csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a'); a.href = url; a.download = 'booking-calls.csv'; a.click(); URL.revokeObjectURL(url);
+      },
+    } };
+  }
+
+  async loadBookingUnreached() {
+    const range = this.state.ubkRange || 'd7';
+    let from, to;
+    if (range === 'custom') { from = this.state.ubkFrom; to = this.state.ubkTo; if (!from || !to) return; }
+    else if (range === 'yesterday') { from = jAdd(-1); to = jAdd(-1); }
+    else if (range === 'prevMonth') { const pme = jAdd(-1, jToDate(MONTH_START)); from = pme.slice(0, 8) + '01'; to = pme; }
+    else if (range === 'thisMonth') { from = MONTH_START; to = TODAY; }
+    else { const days = { today: 0, d7: 6, d30: 29, d90: 89 }[range] ?? 6; from = jAdd(-days); to = TODAY; }
+    try { const d = await api('/booking-calls?from=' + encodeURIComponent(from) + '&to=' + encodeURIComponent(to)); this.setState({ ubkData: d }); }
+    catch (e) { this.toast('بارگذاری نوبت‌دهی پیگیری‌نشده ناموفق بود: ' + e.message); }
+  }
+
+  bookingUnreachedVals(s) {
+    const { FOL, MILE, fa } = this.bookMeta();
+    const d = s.ubkData;
+    const range = s.ubkRange || 'd7';
+    const STOPS = this.bookStages().filter(([k]) => k !== 'enter' && k !== 'survey');
+    const stopLabel = Object.fromEntries(STOPS);
+    const nb = r => r.kind === 'book' && !['booked', 'duplicate', 'link_sent'].includes(r.result);
+    const pill = on => ({ bg: on ? '#0B2545' : '#fff', fg: on ? '#fff' : '#3A4A63', bd: on ? '#0B2545' : '#E3E8EF' });
+    const todoItems = d ? d.items.filter(r => nb(r) && r.follow !== 'done') : [];
+    const byPhone = {};
+    for (const r of todoItems) { const p = r.caller || r.mobile || ''; if (!p) continue; (byPhone[p] = byPhone[p] || []).push(r); }
+    const groups = Object.entries(byPhone).map(([p, items]) => {
+      items.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
+      const last = items[0]; const fo = last.follow ? FOL[last.follow] : null;
+      const attempts = items.map(r => {
+        const reached = MILE.filter(([k]) => r.steps && r.steps.includes(k)).length;
+        const stageText = r.stop ? ('ماند در «' + (stopLabel[r.stop] || r.stop) + '»') : 'تا پایان رفت';
+        return { id: r.id, date: fa(r.date), time: fa(r.time), stageText, reached, total: MILE.length, steps: MILE.map(([k, label], i) => ({ label, done: i < reached })) };
+      });
+      return {
+        p, items, last, fo, attempts,
+        name: last.name || 'شماره ناشناس', phone: fa(last.caller || last.mobile || p),
+        ini: (last.name || p).slice(0, 1),
+        folText: fo ? fo[0] : 'پیگیری نشده', folBg: fo ? fo[1] : '#fdeceb', folFg: fo ? fo[2] : '#b42318',
+        expanded: !!s.ubkExp?.[p], toggle: () => this.setState(st => ({ ubkExp: { ...(st.ubkExp || {}), [p]: !st.ubkExp?.[p] } })),
+        call: () => this.startCall({ name: last.name || p, phone: last.caller || last.mobile || p, phoneRaw: p, vmId: null }),
+        markCalled: () => this.saveBookingFollow(last.id, 'called', '', true).then(() => this.loadBookingUnreached()),
+        markDone: () => this.saveBookingFollow(last.id, 'done', '', true).then(() => this.loadBookingUnreached()),
+      };
+    }).sort((a, b) => b.items.length - a.items.length);
+    const totalBooked = d ? d.items.filter(r => r.kind === 'book' && r.result === 'booked').length : 0;
+    const totalNotBooked = d ? d.items.filter(r => nb(r)).length : 0;
+    const totalFollowed = d ? d.items.filter(r => nb(r) && r.follow === 'done').length : 0;
+    return {
+      loading: !d, ready: !!d, count: groups.length, has: groups.length > 0, empty: !!d && !groups.length, groups,
+      totalBooked, totalNotBooked, totalFollowed,
+      pct: totalNotBooked ? Math.round(totalFollowed / totalNotBooked * 100) : 0,
+      ranges: [['today', 'امروز'], ['yesterday', 'دیروز'], ['d7', '۷ روز اخیر'], ['thisMonth', 'این ماه'], ['prevMonth', 'ماه قبل'], ['d30', '۳۰ روز'], ['custom', 'بازه']].map(([k, label]) => ({ label, ...pill(range === k), pick: () => this.setState({ ubkRange: k, ubkData: null, ...(k === 'custom' ? { ubkFrom: s.ubkFrom || TODAY, ubkTo: s.ubkTo || TODAY } : {}) }) })),
+      isCustom: range === 'custom', ubkFrom: s.ubkFrom || TODAY, ubkTo: s.ubkTo || TODAY,
+      setFrom: v => this.setState({ ubkFrom: v, ubkData: null }),
+      setTo: v => this.setState({ ubkTo: v, ubkData: null }),
+      section: s.urSection, toggleSection: () => this.setState({ urSection: s.urSection === 'booking' ? null : 'booking' }),
+      export: () => {
+        if (!todoItems.length) { this.toast('موردی برای خروجی وجود ندارد'); return; }
+        const rows = groups.map(g => ({ شماره: g.phone, نام: g.name, 'تعداد تلاش': g.attempts.length, وضعیت: g.folText }));
+        const csv = [Object.keys(rows[0]).join(','), ...rows.map(r => Object.values(r).map(v => '"' + String(v).replace(/"/g, '""') + '"').join(','))].join('\n');
+        const a = document.createElement('a'); a.href = 'data:text/csv;charset=utf-8,﻿' + encodeURIComponent(csv); a.download = 'پیگیری-نشده-نوبت‌دهی.csv'; document.body.appendChild(a); a.click(); a.remove();
+      },
+    };
+  }
+
+  bookingDetailVals(s) {
+    const id = s.bcOpen;
+    if (!id) return { bcd: { show: false } };
+    const close = () => this.setState({ bcOpen: null, bcDetail: null, bcFol: null });
+    const d = s.bcDetail;
+    if (!d) return { bcd: { show: true, loading: true, ready: false, close } };
+    const { RES, KIND, FOL, fa } = this.bookMeta();
+    const when = ts => { const x = new Date(+ts * 1000); if (isNaN(x)) return ''; let w = ''; try { w = new Intl.DateTimeFormat('fa-IR', { weekday: 'long' }).format(x) + ' '; } catch {} return w + fa(jStr(x)) + ' ساعت ' + fa(jpad(x.getHours()) + ':' + jpad(x.getMinutes())); };
+    const mmss = t => { t = Math.max(0, Math.round((+t || 0) / 1000)); return fa(jpad(Math.floor(t / 60)) + ':' + jpad(t % 60)); };
+    const key = k => (k === undefined || k === null || k === '' ? 'پاسخی نداد' : k === '*' ? 'ستاره (برگشت)' : 'کلید ' + fa(k));
+    const I = { phone: 'M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2', q: 'M9 9a3 3 0 1 1 4 2.8c-.7.3-1 1-1 1.7V14M12 17.5v.01M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z',
+      cal: 'M4 7h16v13H4zM4 7V5h16v2M8 3v4M16 3v4M8 12h3', id: 'M3 6h18v12H3zM7 10h4M7 14h6M15 10h2', mob: 'M8 2h8v20H8zM11 18h2', ok: 'M5 12.5l4.5 4.5L19 7.5', x: 'M6 6l12 12M18 6L6 18',
+      cloud: 'M7 18a5 5 0 1 1 1-9.9A6 6 0 0 1 19 10a4 4 0 0 1-1 8z', star: 'M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z', mic: 'M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3',
+      code: 'M4 9h16M4 15h16M10 3L8 21M16 3l-2 18', end: 'M3 12h18M14 5l7 7-7 7', bell: 'M6 9a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 21h4' };
+    const apiStep = (title, v) => {
+      const sv = String(v || '');
+      if (sv.startsWith('ok')) { const code = sv.replace(/^ok\s*/, ''); return { title, sub: code ? 'انجام شد · ' + fa(code) : 'انجام شد', col: '#0A5C5B', icon: I.cloud }; }
+      if (sv.startsWith('fail') || sv.startsWith('error')) return { title, sub: sv.replace(/^(fail|error):?\s*/, '').replace(/^#1:?\s*/, '') || 'ناموفق', col: '#b42318', icon: I.cloud };
+      return { title, sub: fa(sv.replace(' times · doctor ', ' زمان خالی · پزشک ').replace('no schedule', 'بدون برنامه').replace('not found', 'پیدا نشد').replace(/^found (\d+)/, 'پیدا شد · نوبت $1').replace('(inactive)', '(غیرفعال)')), col: '#1D4E89', icon: I.cloud };
+    };
+    const S = {
+      start: x => ({ title: { track: 'وارد منوی پیگیری نوبت شد', remind: 'تماس یادآوری برقرار شد', cancelnotice: 'تماس اطلاع لغو برقرار شد' }[x.v] || 'وارد منوی نوبت‌دهی شد', col: '#1D4E89', icon: I.phone }),
+      treated: x => ({ title: 'سؤال «قبلاً توسط دکتر درمان شده‌اید؟»', sub: x.k === '1' ? 'بله — بیمار قبلی' : x.k === '2' ? 'خیر — ویزیت اول' : key(x.k), col: '#6a4b9c', icon: I.q }),
+      mataMobile: x => ({ title: 'موبایل برای لینک ماتا', sub: fa(x.k) || 'وارد نکرد', col: '#3A4A63', icon: I.mob }),
+      mataOffer: x => ({ title: 'پیشنهاد لینک اپلیکیشن ماتا', sub: x.k === '1' ? 'قبول کرد' : key(x.k), col: '#6a4b9c', icon: I.q }),
+      apiMata: x => apiStep('ارسال پیامک لینک ماتا', x.v),
+      apiTimes: x => apiStep('استعلام زمان‌های خالی از سامانه', x.v),
+      chooseTime: x => ({ title: 'پیشنهاد زمان: ' + when(x.v), sub: { 1: 'تأیید کرد', 2: 'زمان بعدی را خواست', 3: 'روز بعد را خواست', '*': 'برگشت به منو' }[x.k] || key(x.k), col: x.k === '1' ? '#0A5C5B' : '#3A4A63', icon: I.cal }),
+      codeMeli: x => ({ title: 'کد ملی', sub: x.k ? fa(x.k) : 'وارد نکرد', col: '#3A4A63', icon: I.id }),
+      enterMobile: x => ({ title: 'وارد کردن شماره موبایل', sub: x.k ? fa(x.k) : 'وارد نکرد', col: '#3A4A63', icon: I.mob }),
+      mobileConfirm: x => ({ title: 'تأیید شماره موبایل', sub: { 1: 'تأیید کرد', 2: 'شماره دیگری خواست', '*': 'برگشت به کد ملی' }[x.k] || key(x.k), col: '#3A4A63', icon: I.mob }),
+      mobile: x => ({ title: 'شماره موبایل نوبت', sub: fa(x.v), col: '#3A4A63', icon: I.mob }),
+      apiStore: x => apiStep('ثبت نوبت در سامانه ماتا', x.v),
+      survey: x => ({ title: 'نظرسنجی', sub: key(x.k), col: '#8a5a00', icon: I.star }),
+      surveyScore: x => ({ title: 'امتیاز نظرسنجی', sub: fa(x.v) + ' از ۵  ' + '★'.repeat(+x.v || 0), col: '#8a5a00', icon: I.star }),
+      surveyRec: () => ({ title: 'پیام صوتی نظرسنجی ضبط شد', col: '#8a5a00', icon: I.mic }),
+      trackingCode: x => ({ title: 'کد پیگیری', sub: x.k ? fa(x.k) : 'وارد نکرد', col: '#3A4A63', icon: I.code }),
+      apiTrack: x => apiStep('استعلام نوبت با کد', x.v),
+      askCancel: x => ({ title: 'لغو نوبت؟', sub: { 1: 'لغو را خواست', 2: 'نوبت را نگه داشت', '*': 'برگشت به منو' }[x.k] || key(x.k), col: '#8a5a00', icon: I.q }),
+      apiCancel: x => apiStep('لغو نوبت در سامانه', x.v),
+      remind: x => ({ title: 'پاسخ به یادآوری', sub: { 1: 'تأیید کرد', 5: 'لغو را خواست' }[x.k] || key(x.k), col: '#6a4b9c', icon: I.bell }),
+      apiApprove: x => apiStep('تأیید نوبت در سامانه', x.v),
+      end: x => { const r = RES[x.v] || [x.v, '#EEF1F5', '#3A4A63']; return { title: 'پایان: ' + r[0], col: r[2], icon: x.v === 'booked' || x.v === 'confirmed' ? I.ok : x.v === 'error' || x.v === 'not_booked' ? I.x : I.end, bg: r[1] }; },
+    };
+    const steps = (d.steps || []).map((x, i, a) => {
+      const v = (S[x.s] || (() => ({ title: x.s, sub: x.k || x.v || '', col: '#3A4A63', icon: I.end })))(x);
+      return { title: v.title, sub: v.sub || '', hasSub: !!v.sub, col: v.col, icon: v.icon, ring: v.col + '22', at: x.t === undefined ? '' : '+' + mmss(x.t), line: i < a.length - 1, isEnd: x.s === 'end', endBg: v.bg || '#fff' };
+    });
+    const r = RES[d.result] || [d.result, '#EEF1F5', '#3A4A63'];
+    const nbk = d.kind === 'book' && !['booked', 'duplicate'].includes(d.result);
+    const fol = s.bcFol || { follow: d.follow, note: d.followNote || '', busy: false };
+    const canEdit = CAN('bookings', 'edit');
+    const phone = d.caller || d.mobile || '';
+    const sid = 'bks-' + d.id, playing = s.sndPlay === sid;
+    return { bcd: {
+      show: true, loading: false, ready: true, close,
+      name: d.name || 'شماره ناشناس', phone: fa(phone || '—'), kind: KIND[d.kind] || d.kind, when: fa(d.date) + ' ساعت ' + fa(d.time) + ' · ' + mmss(d.secs * 1000) + ' در خط',
+      resText: r[0], resBg: r[1], resFg: r[2],
+      cards: [
+        ...(d.slot ? [{ label: d.kind === 'follow' ? 'زمان نوبت' : 'روز و ساعت نوبت', value: fa(d.slot), col: '#0A5C5B' }] : []),
+        ...(d.code ? [{ label: 'کد پیگیری', value: fa(d.code), col: '#1D4E89' }] : []),
+        ...(d.mobile ? [{ label: 'موبایل', value: fa(d.mobile), col: '#16213A' }] : []),
+        ...(d.nationalCode || d.natMasked ? [{ label: 'کد ملی', value: fa(d.nationalCode || d.natMasked), col: '#16213A' }] : []),
+        ...(d.offered ? [{ label: 'زمان‌های پیشنهادشده', value: fa(d.offered), col: '#16213A' }] : []),
+      ],
+      hasError: !!d.error, error: d.error || '',
+      hasSurvey: !!d.survey, surveyStars: '★'.repeat(d.survey || 0) + '☆'.repeat(5 - (d.survey || 0)), surveyText: fa(d.survey) + ' از ۵',
+      hasRec: !!d.hasSurveyRec, noRec: !!d.survey && !d.hasSurveyRec,
+      hasSurveyText: !!d.surveyText, surveyTextFa: d.surveyText, hasSurveyAi: !!d.surveyAi, surveyAiSum: d.surveyAi ? d.surveyAi.summary : '', surveyAiAct: d.surveyAi ? d.surveyAi.action : '',
+      surveyPending: !!d.hasSurveyRec && ['queued', 'none'].includes(d.surveyAiState), surveyFailed: d.surveyAiState === 'failed', playing, notPlaying: !playing, playLabel: playing ? 'توقف' : 'پخش پیام صوتی نظرسنجی',
+      play: () => this.playSound({ id: sid, url: api.url('/booking-calls/' + d.id + '/survey') }),
+      steps,
+      isFollow: nbk, folStates: Object.entries(FOL).map(([k, [label, bg, fg]]) => ({ label, bg: fol.follow === k ? fg : '#fff', fg: fol.follow === k ? '#fff' : fg, bd: fol.follow === k ? fg : '#E3E8EF', pick: () => canEdit && this.setState({ bcFol: { ...fol, follow: k } }) })),
+      folNote: fol.note, setNote: e => this.setState({ bcFol: { ...fol, note: e.target.value } }), canEdit, folBy: d.followBy ? 'آخرین ثبت: ' + d.followBy + (d.followAt ? ' · ' + fa(jStr(new Date(d.followAt))) : '') : '', hasFolBy: !!d.followBy,
+      saveFol: () => { this.setState({ bcFol: { ...fol, busy: true } }); this.saveBookingFollow(d.id, fol.follow, fol.note); }, saveText: fol.busy ? 'در حال ثبت…' : 'ثبت پیگیری',
+      canCall: !!phone, call: () => { this.startCall({ name: d.name || phone, phone, phoneRaw: phone, vmId: null }); if (nbk && canEdit && fol.follow === 'todo') this.saveBookingFollow(d.id, 'called', fol.note, true); },
+      openFile: () => { close(); this.openFileByPhone(phone); },
+      hasCall: !!d.call, callText: d.call ? 'تماس ' + fa(d.call.date) + ' ساعت ' + fa(d.call.time) + (d.call.queue ? ' · ' + d.call.queue : '') : '',
+      hasCallRec: !!(d.call && d.call.hasRec), playCall: () => this.play(d.call.id),
+      hasHistory: d.history.length > 0, history: d.history.map(h => { const x = RES[h.result] || [h.result, '#EEF1F5', '#3A4A63']; return { when: fa(h.date) + ' · ' + fa(h.time), kind: KIND[h.kind] || h.kind, resText: x[0], resBg: x[1], resFg: x[2], open: () => this.openBooking(h.id) }; }),
     } };
   }
 
@@ -4205,6 +4752,6 @@ export default class App extends LiveApp {
    seek:e=>{const b=e.currentTarget.getBoundingClientRect();this.setState({pos:Math.min(1,Math.max(0,(b.right-e.clientX)/b.width))*(this.audDur||pc.dur)});},
    pct:s.pos/(this.audDur||pc.dur)*100+'%',posText:fmt(s.pos),durText:fmt((this.audDur||pc.dur)),speedText:s.speed+'x',cycleSpeed:()=>this.setState({speed:SP[(SP.indexOf(s.speed)+1)%SP.length]}),download:()=>this.download(pc)}:{show:false};
 
-  return {...this.voip(s),...this.voip2(s),...this.voipOut(s),...this.apiVals(s),...this.backupVals(s),...this.settingsVals(s),...this.aiSettingsVals(s),...this.surveyVals(s),...this.crmVals(s),...this.agentVals(s),...this.aiConvVals(s),...this.daysVals(s),...this.liveVals(s),...this.sysVals(s),...this.callViewVals(s),...this.usageVals(s),...this.canVals(s),...this.usersVals(s),...this.delVals(s),...this.dialVals(s),...this.creportsVals(s),...this.opconnVals(s),...this.vmboxVals(s),...this.popVals(s),...this.smsSettingsVals(s),...this.referModalVals(s),...this.refsVals(s),...this.refDetailVals(s),...this.fileExtraVals(s,fl.length>0),...this.voiceboxVals(s),pf,call,toast,nav:{...nav,unreached:nv('unreached',urV.navCount)},is,ur:urV,cl,ib,vm,rp,sv,ai,player,showAi,dates:[],hours:HOURS,ops,queues:s.vqs.map(q=>q.name),statuses,cats,me:this.meVals(),todayLong:jLong(new Date()),tenant:(()=>{const t=this.tenantInfo;if(!t||!ME.tenantId)return null;const dids=t.dids||[];return{...t,dids,didLabel:dids.map(x=>x.did||x).join(' · '),nameChip:t.name?' · '+t.name:'',goAccount:()=>this.setState({page:'account',voipOpen:false,repOpen:false,aiOpen:false})};})()};
+  return {...this.voip(s),...this.voip2(s),...this.voipOut(s),...this.apiVals(s),...this.backupVals(s),...this.settingsVals(s),...this.aiSettingsVals(s),...this.surveyVals(s),...this.crmVals(s),...this.agentVals(s),...this.bookingVals(s),...this.bookingCallsVals(s),...this.bookingDetailVals(s),...this.bookingReportVals(s),...this.bookingSurveysVals(s),...this.aiConvVals(s),...this.daysVals(s),...this.liveVals(s),...this.sysVals(s),...this.callViewVals(s),...this.usageVals(s),...this.canVals(s),...this.usersVals(s),...this.delVals(s),...this.dialVals(s),...this.creportsVals(s),...this.opconnVals(s),...this.vmboxVals(s),...this.popVals(s),...this.smsSettingsVals(s),...this.referModalVals(s),...this.refsVals(s),...this.refDetailVals(s),...this.fileExtraVals(s,fl.length>0),...this.voiceboxVals(s),pf,call,toast,nav:{...nav,unreached:nv('unreached',urV.navCount)},is,ur:urV,ubk:this.bookingUnreachedVals(s),cl,ib,vm,rp,sv,ai,player,showAi,dates:[],hours:HOURS,ops,queues:s.vqs.map(q=>q.name),statuses,cats,me:this.meVals(),todayLong:jLong(new Date()),tenant:(()=>{const t=this.tenantInfo;if(!t||!ME.tenantId)return null;const dids=t.dids||[];return{...t,dids,didLabel:dids.map(x=>x.did||x).join(' · '),nameChip:t.name?' · '+t.name:'',goAccount:()=>this.setState({page:'account',voipOpen:false,repOpen:false,aiOpen:false})};})()};
  }
 }

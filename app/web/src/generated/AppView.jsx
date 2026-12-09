@@ -8332,18 +8332,19 @@ export default function AppView({ vm }) {
             </div>
             <div style={{display: "flex", flexWrap: "wrap", gap: "20px", alignItems: "flex-start"}}>
               <div style={{background: "#fff", border: "1px solid #E3E8EF", borderRadius: "20px", padding: "20px", display: "flex", flexDirection: "column", gap: "14px", flex: "1 1 360px", minWidth: "0"}}>
-                <div style={{fontWeight: "700", fontSize: "15px"}}>{"اتصال به سامانه نوبت‌دهی (ماتا)"}</div>
+                <div style={{fontWeight: "700", fontSize: "15px"}}>{"اتصال به سامانه نوبت‌دهی"}</div>
+                <div style={{fontSize: "12px", color: "#9FB0C8", lineHeight: "1.7"}}>{"هر مستأجر سامانهٔ نوبت خودش را وصل می‌کند: آدرس دامنه، نام کاربری و رمزی که سامانه نوبت‌دهی در اختیار شما گذاشته است."}</div>
                 <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82"}}>
-                  {"آدرس پایه API"}
-                  <input type="text" value={vm.bk2?.f?.baseUrl} onChange={vm.bk2?.set?.baseUrl} placeholder="https://app.mata-app.com/api/v1/voip" style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "10px 12px", fontSize: "13px", outline: "none", background: "#fff", color: "#16213A", fontFamily: "inherit", width: "100%", direction: "ltr", textAlign: "left"}} />
+                  {"آدرس دامنه سامانه نوبت‌دهی (URL)"}
+                  <input type="text" value={vm.bk2?.f?.baseUrl} onChange={vm.bk2?.set?.baseUrl} placeholder="https://example.com/api/v1/voip" style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "10px 12px", fontSize: "13px", outline: "none", background: "#fff", color: "#16213A", fontFamily: "inherit", width: "100%", direction: "ltr", textAlign: "left"}} />
                 </label>
                 <div style={{display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px"}}>
                   <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82"}}>
-                    {"نام کاربری"}
+                    {"نام کاربری سامانه نوبت‌دهی"}
                     <input type="text" value={vm.bk2?.f?.user} onChange={vm.bk2?.set?.user} placeholder="" style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "10px 12px", fontSize: "13px", outline: "none", background: "#fff", color: "#16213A", fontFamily: "inherit", width: "100%", direction: "ltr", textAlign: "left"}} />
                   </label>
                   <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82"}}>
-                    {"رمز"}
+                    {"رمز سامانه نوبت‌دهی"}
                     <input type="password" value={vm.bk2?.f?.pass} onChange={vm.bk2?.set?.pass} placeholder={vm.bk2?.passPh} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "10px 12px", fontSize: "13px", outline: "none", background: "#fff", color: "#16213A", fontFamily: "inherit", width: "100%", direction: "ltr", textAlign: "left"}} />
                   </label>
                 </div>
