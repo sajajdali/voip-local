@@ -12,7 +12,7 @@ import {
   extSipId, normalizeInboundDid, prefixDestIfOwned, prefixTenantCollection,
 } from './tenant-scope';
 
-export const ARRAY_KEYS = ['exts', 'trunks', 'vqs', 'ivrs', 'snds', 'routes', 'oroutes', 'tgroups', 'tconds', 'holidays', 'rgroups', 'blist'] as const;
+export const ARRAY_KEYS = ['exts', 'trunks', 'vqs', 'ivrs', 'snds', 'routes', 'oroutes', 'tgroups', 'tconds', 'holidays', 'rgroups', 'blist', 'diverts'] as const;
 export const OBJECT_KEYS = ['fmes', 'bset', 'survey', 'vmbox', 'prefagent'] as const;
 
 /** Post-call survey: off until prompts are recorded. One 1..5 rating; a low score may leave a voice comment. */
@@ -122,12 +122,25 @@ export class ConfigStore {
         raw[row.key] = row.data;
       }
 
+      // Per-tenant survey toggle → AstDB (null = inherit platform survey.on at dialplan time via missing key)
+      const hasSurveyRow = t.configs.some(c => c.key === 'survey');
+      if (hasSurveyRow) {
+        base.tenantSurvey = { ...(base.tenantSurvey || {}), [t.id]: !!(raw.survey && (raw.survey as any).on) };
+      }
+
       for (const key of TENANT_CONFIG_KEYS) {
         if (key === 'trunks' as any) continue;
         if (!featureAllows(features, key)) continue;
         const data = raw[key];
         if (data == null) continue;
-        const prefixed = prefixTenantCollection(t.id, key, data);
+        let prefixed = prefixTenantCollection(t.id, key, data);
+        // Full call recording for the tenant: force inbound routes to always MixMonitor
+        if (key === 'routes' && Array.isArray(prefixed)) {
+          prefixed = prefixed.map((r: any) => ({ ...r, rec: 'always' }));
+        }
+        if (key === 'exts' && Array.isArray(prefixed)) {
+          prefixed = prefixed.map((e: any) => ({ ...e, rec: true }));
+        }
         if (ARRAY_KEYS.includes(key as any) && Array.isArray(prefixed)) mergeArr(key, prefixed);
         else if (key === 'fmes' && typeof prefixed === 'object') mergeObj(key, prefixed);
         else if (key === 'prefagent' && prefixed && typeof prefixed === 'object') {

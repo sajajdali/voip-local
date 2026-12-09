@@ -32,6 +32,7 @@ export const SECTIONS: Section[] = [
   { key: 'vtime', label: 'شرایط و گروه‌های زمانی', group: 'تنظیمات VoIP', actions: ALL },
   { key: 'vring', label: 'گروه زنگ', group: 'تنظیمات VoIP', actions: ALL },
   { key: 'vfollow', label: 'دنبال‌کردن تماس', group: 'تنظیمات VoIP', actions: ALL },
+  { key: 'vdivert', label: 'انحراف به اپراتور (موبایل/ثابت)', group: 'تنظیمات VoIP', actions: ALL },
   { key: 'vblack', label: 'لیست سیاه', group: 'تنظیمات VoIP', actions: ALL },
   { key: 'vsurvey', label: 'نظرسنجی بعد از تماس', group: 'تنظیمات VoIP', actions: ['view', 'edit'] },
   { key: 'vvm', label: 'صندوق پیام صوتی', group: 'تنظیمات VoIP', actions: ['view', 'edit'] },
@@ -71,6 +72,10 @@ export function cleanPerms(p: any): Perms {
     if (list.length && !list.includes('view')) list.unshift('view');
     if (list.length) out[s.key] = [...new Set(list)];
   }
+  // New divert section: tenants that already had Follow Me inherit the same actions.
+  if (!out.vdivert && out.vfollow?.length) {
+    out.vdivert = out.vfollow.filter(a => (SECTIONS.find(s => s.key === 'vdivert')!.actions as string[]).includes(a)) as Action[];
+  }
   return out;
 }
 
@@ -95,5 +100,5 @@ export function can(u: { role: string; perms?: Perms; tenantId?: string | null }
 /** VoIP collections → the section that owns them. */
 export const CONFIG_SECTION: Record<string, string> = {
   exts: 'vext', trunks: 'vtrunk', vqs: 'vqueue', ivrs: 'vivr', snds: 'vsound', routes: 'vroute', oroutes: 'vout',
-  tgroups: 'vtime', tconds: 'vtime', holidays: 'vtime', rgroups: 'vring', fmes: 'vfollow', blist: 'vblack', bset: 'vblack', survey: 'vsurvey', vmbox: 'vvm',
+  tgroups: 'vtime', tconds: 'vtime', holidays: 'vtime', rgroups: 'vring', fmes: 'vfollow', diverts: 'vdivert', blist: 'vblack', bset: 'vblack', survey: 'vsurvey', vmbox: 'vvm',
 };

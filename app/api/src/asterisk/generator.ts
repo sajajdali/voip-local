@@ -8,9 +8,13 @@ export interface VoipConfig {
   exts: any[]; trunks: any[]; vqs: any[]; ivrs: any[]; snds: any[]; routes: any[];
   tgroups: any[]; tconds: any[]; holidays: any[]; rgroups: any[]; fmes: Record<string, any>;
   blist: any[]; bset: any; oroutes?: any[]; survey?: any; vmbox?: any; aiagent?: any; booking?: any;
+  /** Per-tenant operator divert rules (IVR → mobile/landline within work hours). */
+  diverts?: any[];
   /** Preferred agent before queue: ringSec default 40; noAgentSnd played when CID has no agent_id. */
   prefagent?: { ringSec?: number; noAgentSnd?: string };
   didRoutes?: { did: string; tenantId: string; dest: string; name?: string }[];
+  /** Explicit per-tenant survey on/off written to AstDB ccsurvey/<tenantId>. */
+  tenantSurvey?: Record<string, boolean>;
 }
 
 export interface Generated {
@@ -95,6 +99,7 @@ export function destTarget(dest: string, cfg: VoipConfig): string {
     // phone booking line (key 2 / key 3 of the old menu); while it is off, calls take its fallback destination
     case 'book': return cfg.booking?.enabled ? 'cc-book,s,1' : bookingFallback(cfg);
     case 'booktrack': return cfg.booking?.enabled ? 'cc-book,track,1' : bookingFallback(cfg);
+    case 'divert': return (cfg.diverts || []).some(d => d.id === id) ? `cc-divert-${sid(id)},s,1` : 'cc-hang,s,1';
     default: return 'cc-hang,s,1';
   }
 }
@@ -231,11 +236,16 @@ function surveyLines(cfg: VoipConfig): string[] {
   const sv = cfg.survey || {};
   const has = (id: string) => !!id && cfg.snds.some(s => s.id === id);
   const qs = (sv.qs || []).filter((q: any) => has(q.snd)).slice(0, SURVEY_MAX_Q);
-  if (!sv.on || !qs.length) return ['exten => s,1,Hangup()'];
+  // Platform prompts stay shared; per-tenant on/off is AstDB ccsurvey/<tenantId> (see generate astdb).
+  if (!qs.length) return ['exten => s,1,Hangup()'];
+  const platOn = sv.on ? '1' : '0';
   const to = Math.min(15, Math.max(2, +sv.timeout || 5)), retry = Math.min(3, Math.max(0, +sv.retry || 0));
   const cm = sv.comment || {}, low = Math.min(4, Math.max(1, +cm.max || 2));
   const L = [
     'exten => s,1,GotoIf($["${CC_DIR}"!="in" | "${CC_ANSTS}"=""]?end)',
+    // Tenant survey toggle: if AstDB key exists use it; else fall back to platform survey.on
+    ` same => n,Set(CC_SVON=\${IF($[\${DB_EXISTS(ccsurvey/\${CC_TENANT})}]?\${DB(ccsurvey/\${CC_TENANT})}:${platOn})})`,
+    ' same => n,GotoIf($["${CC_SVON}"!="1"]?end)',
     ` same => n,GotoIf($[\${EPOCH} - \${CC_ANSTS} < ${Math.max(0, +sv.minTalk || 0)}]?end)`,
     ' same => n,' + ccEvent('survey.started', 'Ansext: ${CC_ANSEXT}'),
     ...(has(sv.intro) ? [` same => n,Playback(custom/${sid(sv.intro)})`] : []),
@@ -693,6 +703,48 @@ function dialplan(cfg: VoipConfig, opts: { hookUrl: string; hookSecret: string }
     'exten => cancel,1,Answer()', ' same => n,Wait(1)', ' same => n,AGI(agi://127.0.0.1:4573/cancelnotice)', ' same => n,Hangup()',
   ]);
 
+  // --- operator divert: within work hours Dial mobile/landline; outside hours / holiday → fallback (queue/VM)
+  for (const d of cfg.diverts || []) {
+    const tid = d.tenantId || null;
+    const nums = (d.numbers || []).map((n: any) => digits(n)).filter((n: string) => n.length >= 3)
+      .filter((n: string, i: number, a: string[]) => a.indexOf(n) === i) as string[];
+    const ring = Math.max(5, +d.ring || 40);
+    const U = `U(cc-agent-answer^${d.confirm === false ? 0 : 1})`;
+    const ranges = (d.ranges || []).filter((r: any) => r && Array.isArray(r.days) && r.days.length && r.from && r.to);
+    const lines = [
+      `exten => s,1,NoOp(Divert ${safe(d.name || d.id)})`,
+      ` same => n,Set(__CC_QUEUE=انحراف ${safe(d.name || d.id)})`,
+      // Force full call recording for diverted operator legs (tenant-scoped MixMonitor on answer)
+      ' same => n,Set(__CC_RECMODE=always)',
+      ...(d.useHol !== false ? [' same => n,GotoIf(${DB_EXISTS(ccholiday/${STRFTIME(${EPOCH},Asia/Tehran,%Y%m%d)})}?closed)'] : []),
+      ...ranges.map((r: any) => ` same => n,GotoIfTime(${r.from}-${minusMinute(r.to)},${[...r.days].sort().map((x: number) => DOW[x]).join('&')},*,*,Asia/Tehran?open)`),
+      // No ranges configured → treat as always-open (still respect holidays above)
+      ...(ranges.length ? [] : [' same => n,Goto(open)']),
+      ' same => n(closed),NoOp(divert outside hours or holiday)',
+      ` same => n,Goto(${destTarget(d.fallback || 'q:q1', cfg)})`,
+      ' same => n(open),NoOp(divert within hours)',
+      ...cname,
+    ];
+    if (!nums.length) {
+      lines.push(` same => n,Goto(${destTarget(d.fallback || 'vm', cfg)})`);
+    } else if (d.strat === 'ringall') {
+      lines.push(
+        ` same => n,Dial(${nums.map((n: string) => dialString(n, cfg, tid)).join('&')},${ring},trg${U})`,
+        ' same => n,GotoIf($["${DIALSTATUS}"="ANSWER"]?cc-survey,s,1)',
+        ` same => n,Goto(${destTarget(d.na || 'vm', cfg)})`,
+      );
+    } else {
+      for (const n of nums) {
+        lines.push(
+          ` same => n,Dial(${dialString(n, cfg, tid)},${ring},trg${U})`,
+          ' same => n,GotoIf($["${DIALSTATUS}"="ANSWER"]?cc-survey,s,1)',
+        );
+      }
+      lines.push(` same => n,Goto(${destTarget(d.na || 'vm', cfg)})`);
+    }
+    X(`cc-divert-${sid(d.id)}`, lines);
+  }
+
   // --- post-call survey: the operator hung up, the caller stays on the line and rates 1..5 per question
   X('cc-survey', surveyLines(cfg));
   // *77 from a desk phone: hear the survey exactly as callers do (nothing is recorded)
@@ -925,14 +977,19 @@ function dialplan(cfg: VoipConfig, opts: { hookUrl: string; hookSecret: string }
 export function generate(cfg: VoipConfig, opts: { hookUrl: string; hookSecret: string; mohDir: string }): Generated {
   const warnings: string[] = [];
   const m = moh(cfg, opts.mohDir);
-  const astdb: Generated['astdb'] = { ccbl: {}, ccset: {}, cctc: {}, ccholiday: {}, ccrec: {}, ccoutcli: {}, ccoutdid: {} };
+  const astdb: Generated['astdb'] = { ccbl: {}, ccset: {}, cctc: {}, ccholiday: {}, ccrec: {}, ccoutcli: {}, ccoutdid: {}, ccsurvey: {} };
   for (const b of cfg.blist) if (digits(b.num)) astdb.ccbl[digits(b.num)] = String(b.reason || 'other');
   astdb.ccset.anon = cfg.bset && cfg.bset.anon ? '1' : '0';
   for (const t of cfg.tconds) astdb.cctc[sid(t.id)] = t.ovr && t.ovr !== 'none' ? t.ovr : 'none';
   for (const h of cfg.holidays) { const g = jalaliToGregorianCompact(h.date); if (g) astdb.ccholiday[g] = safe(h.name) || '1'; }
   for (const e of cfg.exts) {
     const sip = sipOf(e);
+    // Full call recording: rec flag OR tenant route forced always — still stamp ccrec so MixMonitor runs
     if (sip) astdb.ccrec[sip] = e.rec ? '1' : '0';
+  }
+  for (const [tid, on] of Object.entries(cfg.tenantSurvey || {})) {
+    const k = sid(tid);
+    if (k) astdb.ccsurvey[k] = on ? '1' : '0';
   }
   // Per-tenant outbound CLI allow-list (from DID assignments / auto oroutes).
   const didsByTenant = new Map<string, string[]>();

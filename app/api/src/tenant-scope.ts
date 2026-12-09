@@ -7,7 +7,7 @@ export const DID_POOL_PREFIX = '31985';
 
 export const TENANT_CONFIG_KEYS = [
   'exts', 'vqs', 'ivrs', 'snds', 'routes', 'oroutes', 'tgroups', 'tconds', 'holidays',
-  'rgroups', 'blist', 'fmes', 'bset', 'survey', 'vmbox', 'booking', 'prefagent',
+  'rgroups', 'blist', 'diverts', 'fmes', 'bset', 'survey', 'vmbox', 'booking', 'prefagent',
 ] as const;
 export type TenantConfigKey = (typeof TENANT_CONFIG_KEYS)[number];
 
@@ -104,7 +104,7 @@ export function prefixDest(tenantId: string, dest: string) {
   return `${kind}:${prefixEntityId(tenantId, id)}`;
 }
 
-const DEST_COLLECTION: Record<string, string> = { q: 'vqs', ivr: 'ivrs', rg: 'rgroups', tc: 'tconds', ann: 'snds' };
+const DEST_COLLECTION: Record<string, string> = { q: 'vqs', ivr: 'ivrs', rg: 'rgroups', tc: 'tconds', ann: 'snds', divert: 'diverts' };
 
 /**
  * Prefix a destination only when the tenant owns that entity.
@@ -244,6 +244,7 @@ export function prefixTenantCollection(tenantId: string, key: string, data: any)
       if (y.open) y.open = prefixDest(tenantId, String(y.open));
       if (y.closed) y.closed = prefixDest(tenantId, String(y.closed));
       if (y.na) y.na = prefixDest(tenantId, String(y.na));
+      if (y.fallback) y.fallback = prefixDest(tenantId, String(y.fallback));
       // Keep trunk id when present — tenants pick a shared platform trunk; dialplan gates by CC_TENANT.
       if (Array.isArray(y.members)) y.members = y.members.map(String);
       // MOH / announcement refs point at snd ids which are not prefixed

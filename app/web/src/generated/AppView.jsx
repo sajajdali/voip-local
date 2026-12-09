@@ -135,6 +135,15 @@ export default function AppView({ vm }) {
                         <span style={{fontSize: "11px", color: "#5B6B82", fontWeight: "600"}}>{vm.nav?.opconn?.count}</span>
                       </button>
                     </>) : null}
+                    {(vm.can?.extstats) ? (<>
+                      <button onClick={vm.nav?.extstats?.go} style={{display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "10px", textAlign: "right", border: "none", background: vm.nav?.extstats?.sbg, padding: "10px 12px", borderRadius: "12px", cursor: "pointer", fontFamily: "inherit", width: "100%"}} styleHover="background:#F3F5F8">
+                        <span style={{display: "flex", flexDirection: "column", gap: "2px"}}>
+                          <span style={{fontSize: "13px", fontWeight: "600", color: "#0B2545"}}>{"آمار داخلی‌ها"}</span>
+                          <span style={{fontSize: "11px", color: "#5B6B82"}}>{"کل تماس، نوبت‌دهی، اپراتور، پاسخ/بی‌پاسخ و ضبط"}</span>
+                        </span>
+                        <span style={{fontSize: "11px", color: "#5B6B82", fontWeight: "600"}}>{vm.nav?.extstats?.count}</span>
+                      </button>
+                    </>) : null}
                     {(vm.can?.reports) ? (<>
                       <button onClick={vm.nav?.reports?.go} style={{display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "10px", textAlign: "right", border: "none", background: vm.nav?.reports?.sbg, padding: "10px 12px", borderRadius: "12px", cursor: "pointer", fontFamily: "inherit", width: "100%"}} styleHover="background:#F3F5F8">
                         <span style={{display: "flex", flexDirection: "column", gap: "2px"}}>
@@ -455,6 +464,9 @@ export default function AppView({ vm }) {
             <span style={{fontSize: "11px", fontWeight: "700", color: "#0E7C7B", paddingLeft: "10px", whiteSpace: "nowrap"}}>{"گزارش‌ها"}</span>
             {(vm.can?.opconn) ? (<>
               <button onClick={vm.nav?.opconn?.go} style={{border: "none", background: "transparent", color: vm.nav?.opconn?.sfg, padding: "13px 10px 11px", borderBottom: `2.5px solid ${vm.nav?.opconn?.ul}`, fontSize: "12.5px", fontWeight: "600", whiteSpace: "nowrap", cursor: "pointer", fontFamily: "inherit"}}>{"ارتباط با اپراتورها"}</button>
+            </>) : null}
+            {(vm.can?.extstats) ? (<>
+              <button onClick={vm.nav?.extstats?.go} style={{border: "none", background: "transparent", color: vm.nav?.extstats?.sfg, padding: "13px 10px 11px", borderBottom: `2.5px solid ${vm.nav?.extstats?.ul}`, fontSize: "12.5px", fontWeight: "600", whiteSpace: "nowrap", cursor: "pointer", fontFamily: "inherit"}}>{"آمار داخلی‌ها"}</button>
             </>) : null}
             {(vm.can?.reports) ? (<>
               <button onClick={vm.nav?.reports?.go} style={{border: "none", background: "transparent", color: vm.nav?.reports?.sfg, padding: "13px 10px 11px", borderBottom: `2.5px solid ${vm.nav?.reports?.ul}`, fontSize: "12.5px", fontWeight: "600", whiteSpace: "nowrap", cursor: "pointer", fontFamily: "inherit"}}>{"گزارش‌ساز"}</button>
@@ -10448,6 +10460,186 @@ export default function AppView({ vm }) {
                     <button onClick={vm.vf?.save} style={{display: "inline-flex", alignItems: "center", gap: "8px", border: "none", background: "linear-gradient(135deg,#0B2545,#1D4E89)", color: "#fff", padding: "10px 18px", borderRadius: "12px", boxShadow: "0 8px 18px -10px rgba(11,37,69,.7)", fontSize: "13px", fontWeight: "600", cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap", alignSelf: "flex-start"}}>{"ذخیره تنظیمات"}</button>
                   </div>
                 </div>
+              </>) : null}
+            </div>
+          </div>
+        </>) : null}
+        {(vm.is?.vdivert) ? (<>
+          <div dir="rtl" style={{display: "flex", flexDirection: "column", gap: "18px"}}>
+            <div style={{position: "relative", overflow: "hidden", display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: "16px", flexWrap: "wrap", padding: "26px 28px", borderRadius: "24px", background: "linear-gradient(120deg,#FFFFFF 0%,#EEF8F7 55%,#E2ECFA 100%)", border: "1px solid #E3E8EF", boxShadow: "0 18px 40px -28px rgba(11,37,69,.35)"}}>
+              <div style={{minWidth: "0", position: "relative", flex: "1 1 320px"}}>
+                <div style={{display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "11px", fontWeight: "700", color: "#0A5C5B", background: "#E3F2F1", border: "1px solid #C7E6E3", padding: "3px 11px", borderRadius: "999px", marginBottom: "8px"}}>{"تنظیمات VoIP · ارتباط با اپراتور"}</div>
+                <h1 style={{margin: "0", fontFamily: "'Noto Kufi Arabic',sans-serif", fontSize: "22px", fontWeight: "700", color: "#0B2545", lineHeight: "1.55"}}>{"انحراف به اپراتور (موبایل / ثابت)"}</h1>
+                <div style={{fontSize: "13px", color: "#5B6B82", marginTop: "2px", maxWidth: "760px", lineHeight: "1.9"}}>
+                  {"در ساعات کاری تماس به شمارهٔ موبایل یا ثابت منحرف می‌شود؛ خارج از ساعت یا تعطیل منحرف نمی‌شود و به صف/پیام صوتی می‌رود. بعد از تماس، اگر نظرسنجی روشن باشد پخش می‌شود."}
+                </div>
+              </div>
+              <button onClick={vm.vd?.add} style={{border: "none", background: "#0B2545", color: "#fff", padding: "10px 16px", borderRadius: "12px", fontSize: "13px", fontWeight: "700", cursor: "pointer", fontFamily: "inherit"}}>{"+ قانون انحراف"}</button>
+            </div>
+            <div style={{display: "flex", flexWrap: "wrap", gap: "18px", alignItems: "flex-start"}}>
+              <div style={{background: "#fff", border: "1px solid #E3E8EF", borderRadius: "16px", boxShadow: "0 1px 2px rgba(11,37,69,.04)", flex: "1 1 260px", minWidth: "0"}}>
+                {(vm.vd?.rows || []).map((r, __i8) => <React.Fragment key={__i8}>
+                  <div onClick={r?.select} style={{display: "flex", gap: "12px", alignItems: "center", padding: "12px 16px", borderBottom: "1px solid #EEF1F5", cursor: "pointer", background: r?.bg, border: r?.bd ? `1px solid ${r.bd}` : undefined}}>
+                    <div style={{flex: "1", minWidth: "0"}}>
+                      <div style={{fontWeight: "600", fontSize: "13.5px", color: "#0B2545"}}>{r?.name}</div>
+                      <div style={{fontSize: "11.5px", color: "#5B6B82", direction: "ltr", textAlign: "right"}}>{r?.sum}</div>
+                    </div>
+                  </div>
+                </React.Fragment>)}
+                {!(vm.vd?.rows || []).length ? (<>
+                  <div style={{padding: "18px", fontSize: "13px", color: "#5B6B82"}}>{"هنوز قانونی تعریف نشده؛ «+ قانون انحراف» را بزنید."}</div>
+                </>) : null}
+              </div>
+              {(vm.vd?.has) ? (<>
+                <div style={{background: "#fff", border: "1px solid #E3E8EF", borderRadius: "16px", boxShadow: "0 1px 2px rgba(11,37,69,.04)", flex: "999 1 500px", minWidth: "0", padding: "16px", display: "flex", flexDirection: "column", gap: "14px"}}>
+                  <div style={{display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(180px,1fr))", gap: "12px"}}>
+                    <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82", fontWeight: "600"}}>{"نام"}
+                      <input value={vm.vd?.sel?.name || ""} onChange={vm.vd?.setName} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "9px 12px", background: "#F7F9FC", fontSize: "13px", fontFamily: "inherit"}} />
+                    </label>
+                    <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82", fontWeight: "600"}}>{"داخلی مرتبط"}
+                      <select value={vm.vd?.sel?.ext || ""} onChange={vm.vd?.setExt} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "9px 12px", background: "#F7F9FC", fontSize: "13px", fontFamily: "inherit"}}>
+                        {(vm.vd?.extOpts || []).map((o, __i9) => <option key={__i9} value={o.id}>{o.label}</option>)}
+                      </select>
+                    </label>
+                    <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82", fontWeight: "600"}}>{"روش زنگ"}
+                      <select value={vm.vd?.sel?.strat || "hunt"} onChange={vm.vd?.setStrat} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "9px 12px", background: "#F7F9FC", fontSize: "13px", fontFamily: "inherit"}}>
+                        <option value="hunt">{"به ترتیب"}</option>
+                        <option value="ringall">{"همزمان"}</option>
+                      </select>
+                    </label>
+                    <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82", fontWeight: "600"}}>{"مدت زنگ (ثانیه)"}
+                      <input type="number" value={vm.vd?.sel?.ring || 40} onChange={vm.vd?.setRing} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "9px 12px", background: "#F7F9FC", fontSize: "13px", fontFamily: "inherit"}} />
+                    </label>
+                    <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82", fontWeight: "600"}}>{"خارج از ساعت / تعطیل →"}
+                      <select value={vm.vd?.sel?.fallback || "vm"} onChange={vm.vd?.setFallback} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "9px 12px", background: "#F7F9FC", fontSize: "13px", fontFamily: "inherit"}}>
+                        {(vm.vd?.dests || []).map((d, __i10) => <option key={__i10} value={d.id}>{d.label}</option>)}
+                      </select>
+                    </label>
+                    <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82", fontWeight: "600"}}>{"عدم پاسخ در ساعات کاری →"}
+                      <select value={vm.vd?.sel?.na || "vm"} onChange={vm.vd?.setNa} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "9px 12px", background: "#F7F9FC", fontSize: "13px", fontFamily: "inherit"}}>
+                        {(vm.vd?.dests || []).map((d, __i11) => <option key={__i11} value={d.id}>{d.label}</option>)}
+                      </select>
+                    </label>
+                  </div>
+                  <div style={{fontSize: "12px", color: "#5B6B82", lineHeight: "1.8", background: "#F7F9FC", borderRadius: "12px", padding: "10px 12px"}}>{vm.vd?.fallbackHint}</div>
+                  <div style={{display: "flex", gap: "18px", flexWrap: "wrap"}}>
+                    <div style={{display: "flex", alignItems: "center", gap: "10px"}}>
+                      <button onClick={vm.vd?.togCf} style={{width: "40px", height: "22px", borderRadius: "999px", border: "none", background: vm.vd?.cfT?.bg, display: "flex", justifyContent: vm.vd?.cfT?.j, alignItems: "center", padding: "3px", cursor: "pointer"}}><span style={{width: "16px", height: "16px", borderRadius: "50%", background: "#fff"}} /></button>
+                      <span style={{fontSize: "13px", fontWeight: "600"}}>{"تأیید با فشردن ۱ (موبایل)"}</span>
+                    </div>
+                    <div style={{display: "flex", alignItems: "center", gap: "10px"}}>
+                      <button onClick={vm.vd?.togHol} style={{width: "40px", height: "22px", borderRadius: "999px", border: "none", background: vm.vd?.holT?.bg, display: "flex", justifyContent: vm.vd?.holT?.j, alignItems: "center", padding: "3px", cursor: "pointer"}}><span style={{width: "16px", height: "16px", borderRadius: "50%", background: "#fff"}} /></button>
+                      <span style={{fontSize: "13px", fontWeight: "600"}}>{"تعطیلات = خارج از بازه"}</span>
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{fontWeight: "700", fontSize: "14px", marginBottom: "8px"}}>{"شماره‌های انحراف (موبایل / ثابت)"}</div>
+                    {(vm.vd?.nums || []).map((x, __i12) => <React.Fragment key={__i12}>
+                      <div style={{display: "flex", gap: "10px", alignItems: "center", padding: "6px 0", borderBottom: "1px solid #EEF1F5"}}>
+                        <span style={{fontWeight: "700", color: "#0E7C7B"}}>{x?.idx}</span>
+                        <span style={{flex: "1", direction: "ltr", textAlign: "right", fontFamily: "inherit"}}>{x?.n}</span>
+                        <button onClick={x?.del} style={{border: "none", background: "none", color: "#B42318", cursor: "pointer"}}>{"✕"}</button>
+                      </div>
+                    </React.Fragment>)}
+                    <div style={{display: "flex", gap: "10px", marginTop: "8px"}}>
+                      <input value={vm.vd?.numIn || ""} onChange={vm.vd?.setNum} placeholder="0912… یا 021…" style={{flex: "1", border: "1px solid #E3E8EF", borderRadius: "10px", padding: "9px 12px", background: "#F7F9FC", direction: "ltr", textAlign: "right", fontFamily: "inherit"}} />
+                      <button onClick={vm.vd?.addNum} style={{border: "1px solid #D5DEEA", background: "#fff", padding: "8px 14px", borderRadius: "12px", cursor: "pointer", fontFamily: "inherit"}}>{"افزودن"}</button>
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px"}}>
+                      <div style={{fontWeight: "700", fontSize: "14px"}}>{"ساعات کاری"}</div>
+                      <button onClick={vm.vd?.addRange} style={{border: "1px solid #D5DEEA", background: "#fff", padding: "6px 12px", borderRadius: "10px", cursor: "pointer", fontSize: "12px", fontFamily: "inherit"}}>{"+ بازه"}</button>
+                    </div>
+                    {(vm.vd?.ranges || []).map((r, __i13) => <React.Fragment key={__i13}>
+                      <div style={{border: "1px solid #EEF1F5", borderRadius: "12px", padding: "10px", marginBottom: "8px"}}>
+                        <div style={{fontSize: "12px", color: "#5B6B82", marginBottom: "8px"}}>{r?.sum}</div>
+                        <div style={{display: "flex", gap: "6px", flexWrap: "wrap", marginBottom: "8px"}}>
+                          {(r?.days || []).map((d, __i14) => <button key={__i14} onClick={d?.t} style={{border: `1px solid ${d?.bd}`, background: d?.bg, color: d?.fg, width: "32px", height: "32px", borderRadius: "8px", cursor: "pointer", fontFamily: "inherit"}}>{d?.l}</button>)}
+                        </div>
+                        <div style={{display: "flex", gap: "10px", alignItems: "center"}}>
+                          <input type="time" value={r?.from} onChange={r?.setFrom} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "8px", fontFamily: "inherit"}} />
+                          <span>{"تا"}</span>
+                          <input type="time" value={r?.to} onChange={r?.setTo} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "8px", fontFamily: "inherit"}} />
+                          <button onClick={r?.del} style={{border: "none", background: "none", color: "#B42318", cursor: "pointer", marginRight: "auto"}}>{"حذف"}</button>
+                        </div>
+                      </div>
+                    </React.Fragment>)}
+                  </div>
+                  <div style={{fontSize: "12px", color: "#5B6B82", lineHeight: "1.8"}}>{vm.vd?.surveyHint}{" "}
+                    <button onClick={vm.vd?.goSurvey} style={{border: "none", background: "none", color: "#0E7C7B", fontWeight: "700", cursor: "pointer", fontFamily: "inherit", padding: "0"}}>{"تنظیم نظرسنجی"}</button>
+                  </div>
+                  <button onClick={vm.vd?.del} style={{alignSelf: "flex-start", border: "1px solid #f5c2bd", background: "#fdeceb", color: "#b42318", padding: "8px 14px", borderRadius: "10px", cursor: "pointer", fontFamily: "inherit"}}>{"حذف این قانون"}</button>
+                </div>
+              </>) : null}
+            </div>
+          </div>
+        </>) : null}
+        {(vm.is?.extstats) ? (<>
+          <div dir="rtl" style={{display: "flex", flexDirection: "column", gap: "18px"}}>
+            <div style={{position: "relative", overflow: "hidden", padding: "26px 28px", borderRadius: "24px", background: "linear-gradient(120deg,#FFFFFF 0%,#EEF8F7 55%,#E8EEF8 100%)", border: "1px solid #E3E8EF"}}>
+              <div style={{display: "inline-flex", fontSize: "11px", fontWeight: "700", color: "#0A5C5B", background: "#E3F2F1", border: "1px solid #C7E6E3", padding: "3px 11px", borderRadius: "999px", marginBottom: "8px"}}>{"تحلیل و گزارش · داخلی‌ها"}</div>
+              <h1 style={{margin: "0", fontFamily: "'Noto Kufi Arabic',sans-serif", fontSize: "22px", fontWeight: "700", color: "#0B2545"}}>{"آمار داخلی‌ها"}</h1>
+              <div style={{fontSize: "13px", color: "#5B6B82", marginTop: "4px", lineHeight: "1.9", maxWidth: "780px"}}>{"برای هر داخلی: کل تماس، ورود به نوبت‌دهی، نوبت ثبت‌شده، ارتباط با اپراتور، پاسخ‌داده‌ و بی‌پاسخ. همه تماس‌های مستأجر کامل ضبط می‌شوند."}</div>
+              {(vm.es?.busy) ? (<>
+                <div style={{marginTop: "10px", fontSize: "12px", color: "#1D4E89", fontWeight: "700"}}>{"در حال به‌روزرسانی…"}</div>
+              </>) : null}
+            </div>
+            <div style={{background: "#fff", border: "1px solid #E3E8EF", borderRadius: "20px", padding: "16px 18px", display: "flex", flexDirection: "column", gap: "12px"}}>
+              <div style={{display: "flex", gap: "6px", flexWrap: "wrap"}}>
+                {(vm.es?.quick || []).map((qd, __i8) => <React.Fragment key={__i8}>
+                  <button type="button" onClick={qd?.pick} style={{border: `1px solid ${qd?.bd}`, background: qd?.bg, color: qd?.fg, padding: "7px 14px", borderRadius: "999px", fontSize: "12px", fontWeight: "700", cursor: "pointer", fontFamily: "inherit"}}>{qd?.label}</button>
+                </React.Fragment>)}
+              </div>
+              <div style={{display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))", gap: "10px", alignItems: "end"}}>
+                <JalaliDatePicker label="از تاریخ" value={vm.es?.from} rangeStart={vm.es?.from} rangeEnd={vm.es?.to} onChange={vm.es?.setFrom} />
+                <JalaliDatePicker label="تا تاریخ" value={vm.es?.to} rangeStart={vm.es?.from} rangeEnd={vm.es?.to} onChange={vm.es?.setTo} />
+                <button type="button" onClick={vm.es?.apply} style={{border: "none", background: "#0B2545", color: "#fff", padding: "11px 16px", borderRadius: "12px", fontSize: "13px", fontWeight: "800", cursor: "pointer", fontFamily: "inherit"}}>{"اعمال فیلتر"}</button>
+              </div>
+              {(vm.es?.hasErr) ? (<>
+                <div style={{fontSize: "12.5px", color: "#B42318", fontWeight: "700", background: "#fdeceb", borderRadius: "12px", padding: "10px 12px"}}>{vm.es?.err}</div>
+              </>) : null}
+              <div style={{fontSize: "12px", color: "#0A5C5B", background: "#E3F2F1", borderRadius: "12px", padding: "10px 12px", lineHeight: "1.8"}}>{vm.es?.recNote}</div>
+            </div>
+            <div style={{display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(140px,1fr))", gap: "12px"}}>
+              {(vm.es?.kpis || []).map((k, __i9) => <React.Fragment key={__i9}>
+                <div style={{background: "#fff", border: "1px solid #E3E8EF", borderRadius: "16px", padding: "14px 16px"}}>
+                  <div style={{fontSize: "11px", color: "#5B6B82"}}>{k?.label}</div>
+                  <div style={{fontFamily: "'Noto Kufi Arabic',sans-serif", fontSize: "22px", fontWeight: "700", color: k?.color || "#0B2545"}}>{k?.value}</div>
+                </div>
+              </React.Fragment>)}
+            </div>
+            <div style={{background: "#fff", border: "1px solid #E3E8EF", borderRadius: "16px", overflow: "auto"}}>
+              <table style={{width: "100%", borderCollapse: "collapse", fontSize: "13px", minWidth: "720px"}}>
+                <thead>
+                  <tr style={{background: "#F7F9FC", textAlign: "right"}}>
+                    <th style={{padding: "10px 12px"}}>{"داخلی"}</th>
+                    <th style={{padding: "10px 12px"}}>{"کل"}</th>
+                    <th style={{padding: "10px 12px"}}>{"نوبت‌دهی"}</th>
+                    <th style={{padding: "10px 12px"}}>{"نوبت ثبت"}</th>
+                    <th style={{padding: "10px 12px"}}>{"اپراتور"}</th>
+                    <th style={{padding: "10px 12px"}}>{"پاسخ"}</th>
+                    <th style={{padding: "10px 12px"}}>{"بی‌پاسخ"}</th>
+                    <th style={{padding: "10px 12px"}}>{"ضبط"}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(vm.es?.rows || []).map((r, __i10) => <React.Fragment key={__i10}>
+                    <tr style={{borderTop: "1px solid #EEF1F5"}}>
+                      <td style={{padding: "10px 12px", fontWeight: "700"}}>{r?.extFa}{" · "}{r?.name}</td>
+                      <td style={{padding: "10px 12px"}}>{r?.totalFa}</td>
+                      <td style={{padding: "10px 12px"}}>{r?.bookingFa}</td>
+                      <td style={{padding: "10px 12px"}}>{r?.bookedFa}</td>
+                      <td style={{padding: "10px 12px"}}>{r?.opFa}</td>
+                      <td style={{padding: "10px 12px", color: "#3d6a0c", fontWeight: "700"}}>{r?.ansFa}</td>
+                      <td style={{padding: "10px 12px", color: "#b42318", fontWeight: "700"}}>{r?.missFa}</td>
+                      <td style={{padding: "10px 12px"}}>{r?.recFa}</td>
+                    </tr>
+                  </React.Fragment>)}
+                </tbody>
+              </table>
+              {(vm.es?.empty) ? (<>
+                <div style={{padding: "18px", color: "#5B6B82"}}>{"در این بازه تماسی برای داخلی‌ها ثبت نشده است."}</div>
               </>) : null}
             </div>
           </div>
