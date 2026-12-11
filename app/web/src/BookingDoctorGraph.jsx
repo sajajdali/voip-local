@@ -104,6 +104,19 @@ export function listReadyBookingTriples({ sections = [], offices = [], physician
   return out;
 }
 
+/** Opt-in groups for آماده/مقاصد lists. Empty groupBy → one flat bucket (default UI). */
+export function groupCatalogRows(rows, groupBy, keyOf, labelOfRow) {
+  const list = Array.isArray(rows) ? rows : [];
+  if (!groupBy) return [{ key: 'flat', label: '', rows: list }];
+  const map = new Map();
+  for (const r of list) {
+    const key = String(keyOf(r) || '_none');
+    if (!map.has(key)) map.set(key, { key, label: labelOf(labelOfRow(r)) || '—', rows: [] });
+    map.get(key).rows.push(r);
+  }
+  return [...map.values()].sort((a, b) => String(a.label).localeCompare(String(b.label), 'fa'));
+}
+
 const field = {
   border: `1px solid ${C.line}`,
   borderRadius: 10,
@@ -686,6 +699,7 @@ function ReadyTriplesPanel({ sections, offices, physicians, doctors, onAddToPhon
   const [secF, setSecF] = useState('');
   const [offF, setOffF] = useState('');
   const [readyOnly, setReadyOnly] = useState(true);
+  const [groupBy, setGroupBy] = useState(''); // '' | section | physician | office — default flat
 
   const rows = useMemo(
     () => listReadyBookingTriples(
@@ -700,7 +714,55 @@ function ReadyTriplesPanel({ sections, offices, physicians, doctors, onAddToPhon
     [sections, offices, physicians, doctors],
   );
 
+  const groups = useMemo(() => groupCatalogRows(
+    rows,
+    groupBy,
+    (r) => (groupBy === 'section' ? r.sectionId : groupBy === 'physician' ? r.physicianId : r.officeId),
+    (r) => (groupBy === 'section' ? r.sectionLabel : groupBy === 'physician' ? r.physicianLabel : r.officeLabel),
+  ), [rows, groupBy]);
+
   const sel = { border: `1px solid ${C.line}`, borderRadius: 10, padding: '9px 11px', fontSize: 13, outline: 'none', background: '#fff', color: C.ink, fontFamily: 'inherit', width: '100%' };
+
+  const renderRow = (r) => (
+    <div
+      key={r.key}
+      style={{
+        display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap',
+        border: `1px solid ${r.ready ? '#C7E6E3' : C.line}`,
+        background: r.ready ? '#fff' : C.soft,
+        borderRadius: 12, padding: '10px 12px',
+      }}
+    >
+      <div style={{ flex: '1 1 240px', minWidth: 0 }}>
+        <div style={{ fontSize: 13, fontWeight: 800, color: C.navy }}>{r.title}</div>
+        <div style={{ fontSize: 11, color: C.mute, marginTop: 2, direction: 'ltr', textAlign: 'right' }}>
+          d={fa(r.apiDoctorId || '—')} · o={fa(r.apiPlaceId || '—')} · s={fa(r.apiKind || '—')}
+        </div>
+      </div>
+      <span style={{
+        fontSize: 11, fontWeight: 800, padding: '3px 10px', borderRadius: 999, whiteSpace: 'nowrap',
+        background: r.ready ? '#eaf4dc' : '#fdeceb',
+        color: r.ready ? '#3d6a0c' : C.danger,
+        border: `1px solid ${r.ready ? '#cfe3b0' : '#f5c2bd'}`,
+      }}>
+        {r.ready ? (r.inPhoneBooking ? 'آماده · در مقاصد' : 'آماده') : 'ناقص'}
+      </span>
+      {!r.ready && r.reasons.length ? (
+        <span style={{ fontSize: 11, color: C.danger, flex: '1 1 160px' }}>{r.reasons.join(' · ')}</span>
+      ) : null}
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        {r.ready && !r.inPhoneBooking ? (
+          <button type="button" style={btnTeal} onClick={() => onAddToPhone?.(r)}>افزودن به مقاصد نوبت‌دهی</button>
+        ) : null}
+        {r.inPhoneBooking ? (
+          <button type="button" style={btnGhost} onClick={() => onOpenDest?.(r.destId)}>رفتن به مقصد</button>
+        ) : null}
+        {r.ready ? (
+          <button type="button" style={btnGhost} onClick={() => onApplyDefaults?.(r)} title="شناسه‌های پیش‌فرض اتصال به نرم‌افزار">اعمال روی شناسه‌های پیش‌فرض</button>
+        ) : null}
+      </div>
+    </div>
+  );
 
   return (
     <div id="bkg-ready-triples" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -709,7 +771,7 @@ function ReadyTriplesPanel({ sections, offices, physicians, doctors, onAddToPhon
         {' '}الان {fa(readyCount)} ترکیب آماده است.
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(160px,1fr))', gap: 10, alignItems: 'end' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: 10, alignItems: 'end' }}>
         <label style={labelSt}>پزشک
           <select style={sel} value={phyF} onChange={(e) => setPhyF(e.target.value)}>
             <option value="">همه پزشک‌ها</option>
@@ -726,6 +788,14 @@ function ReadyTriplesPanel({ sections, offices, physicians, doctors, onAddToPhon
           <select style={sel} value={offF} onChange={(e) => setOffF(e.target.value)}>
             <option value="">همه مطب‌ها</option>
             {offices.map((o) => <option key={o.id} value={o.id}>{o.label || '—'}{catalogItemComplete(o) ? '' : ' (ناقص)'}</option>)}
+          </select>
+        </label>
+        <label style={labelSt}>گروه‌بندی (اختیاری)
+          <select style={sel} value={groupBy} onChange={(e) => setGroupBy(e.target.value)} title="پیش‌فرض: لیست تخت">
+            <option value="">بدون گروه</option>
+            <option value="section">بر اساس بخش</option>
+            <option value="physician">بر اساس پزشک</option>
+            <option value="office">بر اساس مطب</option>
           </select>
         </label>
         <label style={{ ...labelSt, justifyContent: 'flex-end' }}>نمایش
@@ -749,48 +819,34 @@ function ReadyTriplesPanel({ sections, offices, physicians, doctors, onAddToPhon
         <div style={{ fontSize: 12, color: C.mute, padding: '12px 0' }}>
           {readyOnly ? 'ترکیب آماده‌ای با این فیلتر نیست. کد API خالی را در کاتالوگ پر کنید، یا نمایش ناقص‌ها را روشن کنید.' : 'ردیفی با این فیلتر نیست.'}
         </div>
-      ) : (
+      ) : !groupBy ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {rows.map((r) => (
-            <div
-              key={r.key}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap',
-                border: `1px solid ${r.ready ? '#C7E6E3' : C.line}`,
-                background: r.ready ? '#fff' : C.soft,
-                borderRadius: 12, padding: '10px 12px',
-              }}
-            >
-              <div style={{ flex: '1 1 240px', minWidth: 0 }}>
-                <div style={{ fontSize: 13, fontWeight: 800, color: C.navy }}>{r.title}</div>
-                <div style={{ fontSize: 11, color: C.mute, marginTop: 2, direction: 'ltr', textAlign: 'right' }}>
-                  d={fa(r.apiDoctorId || '—')} · o={fa(r.apiPlaceId || '—')} · s={fa(r.apiKind || '—')}
+          {rows.map(renderRow)}
+        </div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {groups.map((g) => {
+            const readyN = g.rows.filter((r) => r.ready).length;
+            return (
+              <details
+                key={g.key}
+                open
+                style={{ border: `1px solid ${C.line}`, borderRadius: 14, background: '#fff', overflow: 'hidden' }}
+              >
+                <summary style={{
+                  cursor: 'pointer', listStyle: 'none', padding: '12px 14px',
+                  display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10,
+                  background: C.soft, fontWeight: 800, fontSize: 13, color: C.navy,
+                }}>
+                  <span>{g.label}</span>
+                  <span style={{ fontSize: 11, fontWeight: 700, color: C.mute }}>{fa(readyN)}/{fa(g.rows.length)} آماده</span>
+                </summary>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 10 }}>
+                  {g.rows.map(renderRow)}
                 </div>
-              </div>
-              <span style={{
-                fontSize: 11, fontWeight: 800, padding: '3px 10px', borderRadius: 999, whiteSpace: 'nowrap',
-                background: r.ready ? '#eaf4dc' : '#fdeceb',
-                color: r.ready ? '#3d6a0c' : C.danger,
-                border: `1px solid ${r.ready ? '#cfe3b0' : '#f5c2bd'}`,
-              }}>
-                {r.ready ? (r.inPhoneBooking ? 'آماده · در مقاصد' : 'آماده') : 'ناقص'}
-              </span>
-              {!r.ready && r.reasons.length ? (
-                <span style={{ fontSize: 11, color: C.danger, flex: '1 1 160px' }}>{r.reasons.join(' · ')}</span>
-              ) : null}
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                {r.ready && !r.inPhoneBooking ? (
-                  <button type="button" style={btnTeal} onClick={() => onAddToPhone?.(r)}>افزودن به مقاصد نوبت‌دهی</button>
-                ) : null}
-                {r.inPhoneBooking ? (
-                  <button type="button" style={btnGhost} onClick={() => onOpenDest?.(r.destId)}>رفتن به مقصد</button>
-                ) : null}
-                {r.ready ? (
-                  <button type="button" style={btnGhost} onClick={() => onApplyDefaults?.(r)} title="شناسه‌های پیش‌فرض اتصال به نرم‌افزار">اعمال روی شناسه‌های پیش‌فرض</button>
-                ) : null}
-              </div>
-            </div>
-          ))}
+              </details>
+            );
+          })}
         </div>
       )}
     </div>
@@ -812,6 +868,7 @@ export default function BookingDoctorGraph({ value, onChange, onTest, onApplyDef
   const [tests, setTests] = useState({});
   const [importKind, setImportKind] = useState(null);
   const [importFlash, setImportFlash] = useState('');
+  const [destGroupBy, setDestGroupBy] = useState(''); // '' | section | physician | office — default flat
 
   useEffect(() => {
     if (focusTab) setTab(focusTab);
@@ -1138,51 +1195,93 @@ export default function BookingDoctorGraph({ value, onChange, onTest, onApplyDef
 
         {tab === 'dests' ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div style={{ fontSize: 12, color: C.mute, lineHeight: 1.7, background: C.blueSoft, border: '1px solid #C9D8EF', borderRadius: 12, padding: '10px 12px' }}>
-              بعد از ذخیره، در <b>تنظیمات → IVR</b> برای کلید موردنظر (مثلاً ۲) مقصد را بگذارید روی
-              {' '}<b>اتصال به نوبت‌دهی: …</b>. تماس مستقیم به AGI نوبت می‌رود با همان سه شناسه.
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between' }}>
+              <div style={{ fontSize: 12, color: C.mute, lineHeight: 1.7, background: C.blueSoft, border: '1px solid #C9D8EF', borderRadius: 12, padding: '10px 12px', flex: '1 1 280px' }}>
+                بعد از ذخیره، در <b>تنظیمات → IVR</b> برای کلید موردنظر (مثلاً ۲) مقصد را بگذارید روی
+                {' '}<b>اتصال به نوبت‌دهی: …</b>. تماس مستقیم به AGI نوبت می‌رود با همان سه شناسه.
+              </div>
+              <label style={{ ...labelSt, minWidth: 180 }}>گروه‌بندی (اختیاری)
+                <select style={field} value={destGroupBy} onChange={(e) => setDestGroupBy(e.target.value)} title="پیش‌فرض: لیست تخت">
+                  <option value="">بدون گروه</option>
+                  <option value="section">بر اساس بخش</option>
+                  <option value="physician">بر اساس پزشک</option>
+                  <option value="office">بر اساس مطب</option>
+                </select>
+              </label>
             </div>
             {!doctors.length ? <div style={{ fontSize: 12, color: C.mute }}>مثال: «جراحی دکتر زمانی» — بخش + مطب + پزشک از کاتالوگ</div> : null}
-            {doctors.map((d) => {
-              const tr = tests['doctor:' + d.id];
-              const sec = sections.find((s) => s.id === d.sectionId);
-              const off = offices.find((o) => o.id === d.officeId);
-              const phy = physicians.find((p) => p.id === d.doctorId);
-              return (
-                <div key={d.id} style={{ display: 'flex', flexDirection: 'column', gap: 10, border: `1px solid ${C.line}`, borderRadius: 14, padding: 12, background: sel?.id === d.id ? C.tealSoft : '#fff' }}>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr 1fr 1fr', gap: 10 }}>
-                    <label style={labelSt}>برچسب مقصد (مثل custom destination)
-                      <input style={field} value={d.name} onChange={(e) => updDoc(d.id, { name: e.target.value })} placeholder="جراحی دکتر زمانی" />
-                    </label>
-                    <label style={labelSt}>بخش
-                      <select style={field} value={d.sectionId} onChange={(e) => updDoc(d.id, { sectionId: e.target.value })}>
-                        {!sections.length ? <option value="">— ابتدا بخش بسازید —</option> : null}
-                        {sections.map((s) => <option key={s.id} value={s.id}>{s.label} (کد {s.apiId})</option>)}
-                      </select>
-                    </label>
-                    <label style={labelSt}>مطب
-                      <select style={field} value={d.officeId} onChange={(e) => updDoc(d.id, { officeId: e.target.value })}>
-                        {!offices.length ? <option value="">— ابتدا مطب بسازید —</option> : null}
-                        {offices.map((o) => <option key={o.id} value={o.id}>{o.label} (کد {o.apiId})</option>)}
-                      </select>
-                    </label>
-                    <label style={labelSt}>پزشک (doctor_id)
-                      <select style={field} value={d.doctorId} onChange={(e) => updDoc(d.id, { doctorId: e.target.value })}>
-                        {!physicians.length ? <option value="">— ابتدا پزشک بسازید —</option> : null}
-                        {physicians.map((p) => <option key={p.id} value={p.id}>{p.label} (کد {p.apiId})</option>)}
-                      </select>
-                    </label>
+            {(() => {
+              const renderDest = (d) => {
+                const tr = tests['doctor:' + d.id];
+                const sec = sections.find((s) => s.id === d.sectionId);
+                const off = offices.find((o) => o.id === d.officeId);
+                const phy = physicians.find((p) => p.id === d.doctorId);
+                return (
+                  <div key={d.id} style={{ display: 'flex', flexDirection: 'column', gap: 10, border: `1px solid ${C.line}`, borderRadius: 14, padding: 12, background: sel?.id === d.id ? C.tealSoft : '#fff' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr 1fr 1fr', gap: 10 }}>
+                      <label style={labelSt}>برچسب مقصد (مثل custom destination)
+                        <input style={field} value={d.name} onChange={(e) => updDoc(d.id, { name: e.target.value })} placeholder="جراحی دکتر زمانی" />
+                      </label>
+                      <label style={labelSt}>بخش
+                        <select style={field} value={d.sectionId} onChange={(e) => updDoc(d.id, { sectionId: e.target.value })}>
+                          {!sections.length ? <option value="">— ابتدا بخش بسازید —</option> : null}
+                          {sections.map((s) => <option key={s.id} value={s.id}>{s.label} (کد {s.apiId})</option>)}
+                        </select>
+                      </label>
+                      <label style={labelSt}>مطب
+                        <select style={field} value={d.officeId} onChange={(e) => updDoc(d.id, { officeId: e.target.value })}>
+                          {!offices.length ? <option value="">— ابتدا مطب بسازید —</option> : null}
+                          {offices.map((o) => <option key={o.id} value={o.id}>{o.label} (کد {o.apiId})</option>)}
+                        </select>
+                      </label>
+                      <label style={labelSt}>پزشک (doctor_id)
+                        <select style={field} value={d.doctorId} onChange={(e) => updDoc(d.id, { doctorId: e.target.value })}>
+                          {!physicians.length ? <option value="">— ابتدا پزشک بسازید —</option> : null}
+                          {physicians.map((p) => <option key={p.id} value={p.id}>{p.label} (کد {p.apiId})</option>)}
+                        </select>
+                      </label>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                      <TestBtn busy={tr?.busy} onClick={() => runTest('doctor', d.id)} />
+                      <button type="button" onClick={() => delDoc(d.id)} style={btnDanger}>حذف</button>
+                      <span style={{ fontFamily: 'ui-monospace, monospace', direction: 'ltr', fontSize: 11, color: C.mute }}>book:{d.id}</span>
+                      <span style={{ fontSize: 11, color: C.mute }}>→ API: پزشک={fa(phy?.apiId || '—')} · مطب={fa(off?.apiId || '—')} · بخش={fa(sec?.apiId || '—')}</span>
+                      <TestBadge result={tr} />
+                    </div>
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                    <TestBtn busy={tr?.busy} onClick={() => runTest('doctor', d.id)} />
-                    <button type="button" onClick={() => delDoc(d.id)} style={btnDanger}>حذف</button>
-                    <span style={{ fontFamily: 'ui-monospace, monospace', direction: 'ltr', fontSize: 11, color: C.mute }}>book:{d.id}</span>
-                    <span style={{ fontSize: 11, color: C.mute }}>→ API: پزشک={fa(phy?.apiId || '—')} · مطب={fa(off?.apiId || '—')} · بخش={fa(sec?.apiId || '—')}</span>
-                    <TestBadge result={tr} />
-                  </div>
-                </div>
+                );
+              };
+              if (!destGroupBy) return doctors.map(renderDest);
+              const destGroups = groupCatalogRows(
+                doctors,
+                destGroupBy,
+                (d) => (destGroupBy === 'section' ? d.sectionId : destGroupBy === 'physician' ? d.doctorId : d.officeId),
+                (d) => {
+                  if (destGroupBy === 'section') return sections.find((s) => s.id === d.sectionId)?.label;
+                  if (destGroupBy === 'physician') return physicians.find((p) => p.id === d.doctorId)?.label;
+                  return offices.find((o) => o.id === d.officeId)?.label;
+                },
               );
-            })}
+              return destGroups.map((g) => (
+                <details
+                  key={g.key}
+                  open
+                  style={{ border: `1px solid ${C.line}`, borderRadius: 14, background: '#fff', overflow: 'hidden' }}
+                >
+                  <summary style={{
+                    cursor: 'pointer', listStyle: 'none', padding: '12px 14px',
+                    display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10,
+                    background: C.soft, fontWeight: 800, fontSize: 13, color: C.navy,
+                  }}>
+                    <span>{g.label}</span>
+                    <span style={{ fontSize: 11, fontWeight: 700, color: C.mute }}>{fa(g.rows.length)} مقصد</span>
+                  </summary>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 10 }}>
+                    {g.rows.map(renderDest)}
+                  </div>
+                </details>
+              ));
+            })()}
           </div>
         ) : null}
 
