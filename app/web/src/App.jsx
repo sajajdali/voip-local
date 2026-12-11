@@ -14,7 +14,7 @@ let ME = { id: '', name: '', ext: '', role: 'operator', perms: {} };
 const REF_TOPICS_FA = { appt: 'نوبت‌دهی / تغییر نوبت', postop: 'پیگیری بعد از عمل', medical: 'سؤال پزشکی', finance: 'امور مالی و پرداخت', complaint: 'شکایت / نارضایتی', doctor: 'درخواست تماس با پزشک', docs: 'مدارک و پرونده', urgent: 'موضوع فوری / اورژانسی', other: 'سایر' };
 let SECTIONS = [];
 // page → the permission section that guards it
-const PAGE_SECTION = { calls: 'calls', file: 'calls', inbound: 'inbound', live: 'live', voice: 'voice', unreached: 'unreached', reports: 'reports', days: 'reports', opconn: 'reports', creports: 'calls', bookings: 'bookings', breport: 'reports', bsurvey: 'bsurvey', aiops: 'coach', vvm: 'vvm', vsms: 'vsms', refs: 'refer', survey: 'survey', ai: 'ai', aiconv: 'aiconv', sys: 'sys', usage: 'usage', users: 'users', tenants: 'tenants', dids: 'tenants', vai: 'vai', vagent: 'vagent', vbook: 'vbook', vcrm: 'vcrm', vapi: 'vapi', billing: 'billing', vbackup: 'vbackup', vsurvey: 'vsurvey', vext: 'vext', vtrunk: 'vtrunk', vqueue: 'vqueue', vivr: 'vivr', vsound: 'vsound', vroute: 'vroute', vout: 'vout', vtime: 'vtime', vring: 'vring', vfollow: 'vfollow', vblack: 'vblack' };
+const PAGE_SECTION = { calls: 'calls', file: 'calls', inbound: 'inbound', live: 'live', voice: 'voice', unreached: 'unreached', reports: 'reports', days: 'reports', opconn: 'reports', creports: 'calls', bookings: 'bookings', breport: 'reports', bsurvey: 'bsurvey', aiops: 'coach', vvm: 'vvm', vsms: 'vsms', refs: 'refer', survey: 'survey', ai: 'ai', aiconv: 'aiconv', sys: 'sys', usage: 'usage', users: 'users', tenants: 'tenants', dids: 'tenants', storagePkgs: 'tenants', vai: 'vai', vagent: 'vagent', vbook: 'vbook', vcrm: 'vcrm', vapi: 'vapi', billing: 'billing', vbackup: 'vbackup', vsurvey: 'vsurvey', vext: 'vext', vtrunk: 'vtrunk', vqueue: 'vqueue', vivr: 'vivr', vsound: 'vsound', vroute: 'vroute', vout: 'vout', vtime: 'vtime', vring: 'vring', vfollow: 'vfollow', vblack: 'vblack' };
 const VOIP_SECTIONS = ['vext', 'vtrunk', 'vqueue', 'vivr', 'vsound', 'vroute', 'vout', 'vtime', 'vring', 'vfollow', 'vblack', 'vsurvey', 'vvm'];
 const SETTING_SECTIONS = [...VOIP_SECTIONS, 'vai', 'vbook', 'vcrm', 'vapi', 'vsms', 'billing', 'usage', 'vbackup', 'sys', 'users', 'tenants'];
 const PLATFORM_SECTIONS = new Set(['vtrunk', 'tenants', 'vbackup', 'billing', 'usage', 'sys']);
@@ -181,6 +181,7 @@ class LiveApp extends React.Component {
     if (s.page === 'bsurvey' && (prev.page !== 'bsurvey' || prev.bsRange !== s.bsRange)) this.loadBookingSurveys();
     if (s.page === 'users' && prev.page !== 'users') this.loadUsers();
     if (s.page === 'tenants' && prev.page !== 'tenants') this.loadTenants();
+    if (s.page === 'storagePkgs' && prev.page !== 'storagePkgs') this.loadStoragePackages();
     if (s.page === 'dids' && (prev.page !== 'dids' || prev.didInvStatus !== s.didInvStatus || prev.didInvPage !== s.didInvPage || prev.didInvTick !== s.didInvTick)) this.loadDidInventory();
     if (s.page === 'account' && prev.page !== 'account') this.loadAccount();
     if (s.page === 'creports' && prev.page !== 'creports') this.loadCReports();
@@ -584,12 +585,15 @@ class LiveApp extends React.Component {
         card('vapi', 'ارسال تماس‌ها (API)', I.code, 'ارسال اطلاعات هر تماس بعد از پایان به آدرس دلخواه', wh ? (wh.enabled ? 'فعال' : 'غیرفعال') : '…', wh && wh.enabled ? ok : off, K),
       ] },
       { title: 'حساب و شماره‌ها', sub: 'شماره‌های اختصاصی این مستأجر', items: [
-        card('account', 'شماره‌های من', I.phone, 'شماره‌های DID تخصیص‌شده به حساب شما برای تماس ورودی (IVR) و نمایش در پنل', (this.tenantInfo && (this.tenantInfo.dids || []).length)
-          ? ((this.tenantInfo.dids || []).length.toLocaleString('fa-IR') + ' شماره')
-          : 'مشاهده شماره‌های اختصاصی', null, G),
+        card('account', 'شماره‌های من و فضای ذخیره‌سازی', I.phone, 'شماره‌های DID، وضعیت اشتراک، و خرید بستهٔ فضای ضبط/صوت از بسته‌های دیلر', (this.tenantInfo && this.tenantInfo.storage)
+          ? (Math.min(100, this.tenantInfo.storage.pct || 0).toLocaleString('fa-IR') + '٪ مصرف فضا')
+          : ((this.tenantInfo && (this.tenantInfo.dids || []).length)
+            ? ((this.tenantInfo.dids || []).length.toLocaleString('fa-IR') + ' شماره')
+            : 'خرید فضا و مشاهده DID'), (this.tenantInfo && this.tenantInfo.storage && this.tenantInfo.storage.pct >= 80) ? '#b42318' : null, G),
       ] },
       { title: 'نگهداری و چندمستأجری', sub: 'مستأجرها، کاربران و بکاپ', items: [
         card('tenants', 'مستأجرها و DID (۳۱۹۸۵)', I.phone, 'ساخت مستأجر، تخصیص شماره‌های ۳۱۹۸۵۰۰۰ تا ۳۱۹۸۵۹۹۹، مقصد ورودی هر مستأجر', s.tenantsData ? s.tenantsData.tenants.length + ' مستأجر · ' + (s.tenantsData.pool?.free || 0).toLocaleString('fa-IR') + ' DID آزاد' : 'مدیریت چندمستأجری · کلیک کنید', null, G),
+        card('storagePkgs', 'بسته‌های فضای ذخیره‌سازی (دیلر)', I.db, 'تعریف بسته‌های گیگابایتی و قیمت تومان برای فروش به مستأجرها؛ هر تعداد که بخواهید', s.storagePkgsData ? ((s.storagePkgsData.packages || []).length.toLocaleString('fa-IR') + ' بسته') : 'قیمت‌گذاری فضای ضبط و صوت', null, A),
         card('dids', 'فهرست کامل DID (۳۱۹۸۵)', I.phone, 'همه شماره‌های ۳۱۹۸۵۰۰۰ تا ۳۱۹۸۵۹۹۹ به‌ترتیب: آزاد یا تخصیص‌شده به مستأجر/کاربر', s.tenantsData?.pool ? (s.tenantsData.pool.assigned || 0).toLocaleString('fa-IR') + ' تخصیص · ' + (s.tenantsData.pool.free || 0).toLocaleString('fa-IR') + ' آزاد' : '۱۰۰۰ شماره · جستجو و فیلتر', null, G),
         card('users', 'کاربران و دسترسی‌ها', I.user, 'تعریف کاربر، نقش، دسترسی به هر بخش و غیرفعال یا حذف کردن کاربر', s.usersData ? s.usersData.users.length + ' کاربر' : 'مدیریت کاربران', null, B),
         card('vbackup', 'بکاپ و بازیابی', I.db, 'بکاپ گرفتن از بخش‌های دلخواه، دانلود و بازیابی', bks ? bks.length + ' بکاپ' + (s.bk.schedule && s.bk.schedule.enabled ? ' · خودکار فعال' : '') : '…', null, G),
@@ -598,10 +602,11 @@ class LiveApp extends React.Component {
     const TITLES = { vext: 'داخلی‌ها', vtrunk: 'ترانک‌ها', vqueue: 'صف‌ها', vivr: 'منوهای IVR', vsound: 'صداها', vroute: 'مسیرهای ورودی', vout: 'مسیرهای خروجی', vtime: 'شرایط و گروه‌های زمانی', vring: 'گروه زنگ', vfollow: 'دنبال‌کردن تماس', vblack: 'لیست سیاه', vsurvey: 'نظرسنجی بعد از تماس', vai: 'هوش مصنوعی', vbook: 'نوبت‌دهی تلفنی', vcrm: 'سامانه بیماران (نام تماس‌گیرنده)', vagent: 'دستیار هوشمند تلفنی', usage: 'مصرف توکن هوش مصنوعی', vapi: 'ارسال تماس‌ها (API)', vbackup: 'بکاپ و بازیابی' };
     TITLES.users = 'کاربران و دسترسی‌ها';
     TITLES.tenants = 'مستأجرها و تخصیص DID';
+    TITLES.storagePkgs = 'بسته‌های فضای ذخیره‌سازی';
     TITLES.dids = 'فهرست کامل DID';
     TITLES.vvm = 'صندوق پیام صوتی';
     TITLES.vsms = 'پیامک';
-    TITLES.account = 'شماره‌های من';
+    TITLES.account = 'شماره‌های من و فضای ذخیره‌سازی';
     const shown = groups.map(g => ({
       ...g,
       items: g.items.filter(it => it.page === 'account' ? !!ME.tenantId : canPage(it.page)),
@@ -2179,6 +2184,21 @@ class LiveApp extends React.Component {
       });
       if (d && d.tenant) this.tenantInfo = { ...(this.tenantInfo || {}), ...d.tenant, dids: d.dids || [], storage: d.storage, features: d.features };
     } catch (e) { this.toast('بارگذاری حساب ناموفق بود: ' + e.message); }
+  }
+
+  async loadStoragePackages() {
+    try {
+      const d = await api('/tenants/storage-packages');
+      const packages = (d.packages || []).map((p, i) => ({
+        id: p.id || ('pkg-' + (i + 1)),
+        title: p.title || '',
+        gb: String(p.gb ?? 1),
+        priceToman: String(p.priceToman ?? 0),
+        active: p.active !== false,
+        sort: String(p.sort ?? ((i + 1) * 10)),
+      }));
+      this.setState({ storagePkgsData: d, storagePkgsForm: packages.length ? packages : [{ id: 'pkg-1g', title: '۱ گیگابایت', gb: '1', priceToman: '100000', active: true, sort: '10' }] });
+    } catch (e) { this.toast('بارگذاری بسته‌های فضا ناموفق بود: ' + e.message); }
   }
 
   // ---- permanent delete of calls (list / report builder): three steps, the last two re-checked by the server
@@ -3910,6 +3930,7 @@ class LiveApp extends React.Component {
                 </p>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 18 }}>
                   <button type="button" onClick={() => this.setState({ tnForm: { ...blankForm(), defaultDest: (queues[0] && queues[0].id) || '' } })} style={btnPrimary}>مستأجر جدید</button>
+                  <button type="button" onClick={() => this.setState({ page: 'storagePkgs' })} style={btnGhost}>بسته‌های فضای ذخیره‌سازی</button>
                   <button type="button" onClick={() => this.setState({ page: 'dids', didInvPage: 1 })} style={btnGhost}>فهرست کامل DID</button>
                 </div>
               </div>
@@ -4298,18 +4319,24 @@ class LiveApp extends React.Component {
     if (!d) return <div style={{ padding: 40, fontFamily: 'IRANSansX, Tahoma, sans-serif', direction: 'rtl' }}>در حال بارگذاری…</div>;
     const t = d.tenant || {};
     const st = d.storage || {};
+    const packages = (d.packages || []).filter(p => p && p.active !== false);
     const labels = d.featureLabels || {};
     const feats = d.features || {};
     const access = d.access || {};
     const statusText = !t.active ? 'غیرفعال' : access.locked ? (access.reason === 'expired' ? 'منقضی — قفل' : 'قفل') : 'فعال';
     const statusColor = access.locked || !t.active ? '#b42318' : '#0A5C5B';
     const pct = Math.min(100, st.pct || 0);
-    const barColor = pct >= 95 ? '#b42318' : pct >= 80 ? '#b54708' : '#0E7C7B';
-    const buy = async (success) => {
+    const barColor = pct >= 90 ? '#b42318' : pct >= 80 ? '#b54708' : '#0E7C7B';
+    const buy = async (pkg, success) => {
       try {
-        const r = await api('/tenants/me/storage/buy', { gb: 1, success });
+        const body = pkg && pkg.id
+          ? { packageId: pkg.id, success }
+          : { gb: (pkg && pkg.gb) || 1, success };
+        const r = await api('/tenants/me/storage/buy', body);
         this.toast(r.message || (success ? 'فضا اضافه شد' : 'پرداخت ناموفق'));
+        if (r.storage) this.tenantInfo = { ...(this.tenantInfo || {}), storage: r.storage };
         this.loadAccount();
+        this.forceUpdate();
       } catch (e) { this.toast(e.message); }
     };
     return (
@@ -4454,10 +4481,10 @@ class LiveApp extends React.Component {
             </div>
           </div>
 
-          <div style={{ background: '#fff', border: '1px solid ' + (st.full ? '#f5c2c0' : '#E3E8EF'), borderRadius: 16, padding: 18 }}>
+          <div style={{ background: '#fff', border: '1px solid ' + (st.full || pct >= 90 ? '#f5c2c0' : pct >= 80 ? '#f5d0a8' : '#E3E8EF'), borderRadius: 16, padding: 18 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', alignItems: 'baseline' }}>
               <div style={{ fontWeight: 800 }}>فضای ذخیره‌سازی</div>
-              <div style={{ fontSize: 13, color: '#5B6B82' }}>{fmtB(st.usedBytes)} از {fmtB(st.quotaBytes)} · آزاد {fmtB(st.freeBytes)}</div>
+              <div style={{ fontSize: 13, color: '#5B6B82' }}>{fmtB(st.usedBytes)} از {fmtB(st.quotaBytes)} · آزاد {fmtB(st.freeBytes)} · {fa(pct)}٪</div>
             </div>
             <div style={{ marginTop: 12, height: 12, background: '#F3F5F8', borderRadius: 999, overflow: 'hidden' }}>
               <div style={{ width: pct + '%', height: '100%', background: barColor, transition: 'width .4s ease' }} />
@@ -4466,17 +4493,173 @@ class LiveApp extends React.Component {
               ضبط مکالمات: {fmtB(st.recordingsBytes)} ({fa(st.recordingFiles || 0)} فایل) · فایل‌های صوتی: {fmtB(st.soundsBytes)} ({fa(st.soundFiles || 0)} فایل)
               · پیش‌فرض سهمیه ۲ گیگابایت
             </div>
+            {pct >= 80 && !st.full && (
+              <div style={{ marginTop: 12, background: pct >= 90 ? '#fdeceb' : '#fff7ed', border: '1px solid ' + (pct >= 90 ? '#f5c2c0' : '#f5d0a8'), borderRadius: 12, padding: '10px 12px', color: pct >= 90 ? '#b42318' : '#b54708', fontSize: 13, fontWeight: 700 }}>
+                {pct >= 90
+                  ? 'هشدار جدی: بیش از ۹۰٪ فضای ذخیره‌سازی پر شده است. همین حالا بستهٔ فضای بیشتر بخرید تا ضبط‌های جدید از دست نرود.'
+                  : 'هشدار: حدود ۸۰٪ یا بیشتر از فضای ذخیره‌سازی شما پر شده است. قبل از پر شدن کامل، بستهٔ فضای بیشتر بخرید.'}
+              </div>
+            )}
             {st.full && (
-              <div style={{ marginTop: 12, background: '#fdeceb', border: '1px solid #f5c2c0', borderRadius: 12, padding: '10px 12px', color: '#b42318', fontSize: 13, fontWeight: 600 }}>
+              <div style={{ marginTop: 12, background: '#fdeceb', border: '1px solid #f5c2c0', borderRadius: 12, padding: '10px 12px', color: '#b42318', fontSize: 13, fontWeight: 700 }}>
                 فضای شما پر است. برای بارگذاری صوت یا نگه‌داشتن ضبط جدید باید فضای بیشتری بخرید.
               </div>
             )}
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 14 }}>
-              <button type="button" onClick={() => buy(true)} style={{ border: 'none', background: 'linear-gradient(135deg,#0A5C5B,#1D4E89)', color: '#fff', padding: '10px 14px', borderRadius: 12, cursor: 'pointer', fontFamily: 'inherit', fontWeight: 700 }}>خرید ۱ گیگابایت (شبیه‌ساز ✓)</button>
-              <button type="button" onClick={() => buy(false)} style={{ border: '1px solid #E3E8EF', background: '#fff', padding: '10px 14px', borderRadius: 12, cursor: 'pointer', fontFamily: 'inherit', fontSize: 13 }}>پرداخت ناموفق</button>
-            </div>
+            <div style={{ marginTop: 16, fontWeight: 800, fontSize: 14 }}>خرید فضای بیشتر از بسته‌های دیلر</div>
+            <div style={{ fontSize: 12, color: '#7A889C', marginTop: 4, marginBottom: 10, lineHeight: 1.8 }}>قیمت‌ها را دیلر تعریف کرده است. پرداخت فعلاً شبیه‌ساز است.</div>
+            {packages.length ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {packages.map(pkg => (
+                  <div key={pkg.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', background: '#F7FBF9', border: '1px solid #C7E6E3', borderRadius: 14, padding: '12px 14px' }}>
+                    <div>
+                      <div style={{ fontWeight: 800, fontSize: 15 }}>{pkg.title || (fa(pkg.gb) + ' گیگابایت')}</div>
+                      <div style={{ fontSize: 12.5, color: '#5B6B82', marginTop: 2 }}>
+                        {fa(pkg.gb)} گیگابایت · {fa((Number(pkg.priceToman) || 0).toLocaleString('en-US'))} تومان
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      <button type="button" onClick={() => buy(pkg, true)} style={{ border: 'none', background: 'linear-gradient(135deg,#0A5C5B,#1D4E89)', color: '#fff', padding: '9px 14px', borderRadius: 12, cursor: 'pointer', fontFamily: 'inherit', fontWeight: 700 }}>خرید (شبیه‌ساز ✓)</button>
+                      <button type="button" onClick={() => buy(pkg, false)} style={{ border: '1px solid #E3E8EF', background: '#fff', padding: '9px 12px', borderRadius: 12, cursor: 'pointer', fontFamily: 'inherit', fontSize: 12.5 }}>پرداخت ناموفق</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div style={{ color: '#7A889C', fontSize: 13, lineHeight: 1.8 }}>هنوز بسته‌ای توسط دیلر تعریف نشده است. با مدیر سامانه تماس بگیرید.</div>
+            )}
           </div>
         </div>
+      </div>
+    );
+  }
+
+  renderStoragePackagesPage() {
+    const s = this.state;
+    const form = s.storagePkgsForm;
+    const fa = n => String(n ?? '').replace(/\d/g, x => '۰۱۲۳۴۵۶۷۸۹'[x]);
+    const inp = { padding: 9, borderRadius: 10, border: '1px solid #E3E8EF', fontFamily: 'inherit' };
+    const setRow = (i, patch) => {
+      const next = (form || []).map((row, idx) => idx === i ? { ...row, ...patch } : row);
+      this.setState({ storagePkgsForm: next });
+    };
+    const addRow = () => {
+      const n = (form || []).length + 1;
+      this.setState({
+        storagePkgsForm: [...(form || []), {
+          id: 'pkg-' + Date.now().toString(36).slice(-5),
+          title: '',
+          gb: '1',
+          priceToman: '100000',
+          active: true,
+          sort: String(n * 10),
+        }],
+      });
+    };
+    const removeRow = (i) => this.setState({ storagePkgsForm: (form || []).filter((_, idx) => idx !== i) });
+    const save = async () => {
+      try {
+        const packages = (form || []).map((row, i) => ({
+          id: String(row.id || '').trim() || ('pkg-' + (i + 1)),
+          title: String(row.title || '').trim() || ((row.gb || '1') + ' گیگابایت'),
+          gb: Math.max(1, Math.floor(Number(row.gb) || 1)),
+          priceToman: Math.max(0, Math.floor(Number(String(row.priceToman || '').replace(/\D/g, '')) || 0)),
+          active: row.active !== false,
+          sort: Math.max(0, Math.floor(Number(row.sort) || ((i + 1) * 10))),
+        }));
+        const r = await api('/tenants/storage-packages', { packages }, 'PUT');
+        this.toast(r.message || 'ذخیره شد');
+        this.loadStoragePackages();
+      } catch (e) { this.toast(e.message); }
+    };
+    if (!form) return <div style={{ padding: 40, fontFamily: 'IRANSansX, Tahoma, sans-serif', direction: 'rtl' }}>در حال بارگذاری…</div>;
+    return (
+      <div style={{ minHeight: '100vh', background: 'radial-gradient(900px 420px at 100% -10%,rgba(43,179,163,.18),transparent 55%),radial-gradient(700px 380px at 0% 0%,rgba(29,78,137,.12),transparent 50%),#F3F6FA', padding: '20px 18px 48px', fontFamily: 'IRANSansX, Tahoma, sans-serif', direction: 'rtl', color: '#0B2545' }}>
+        <div style={{ maxWidth: 920, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <button type="button" onClick={() => this.setState({ page: 'settings' })} style={{ alignSelf: 'flex-start', border: '1px solid #E3E8EF', background: '#fff', borderRadius: 10, padding: '6px 12px', cursor: 'pointer', fontFamily: 'inherit', color: '#3A4A63' }}>← بازگشت به تنظیمات</button>
+          <section style={{ borderRadius: 24, background: 'linear-gradient(135deg,#0B2545 0%,#123A66 48%,#0D5C63 100%)', color: '#fff', padding: '26px 24px', boxShadow: '0 24px 50px -34px rgba(11,37,69,.65)' }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: '#5FD0C2', marginBottom: 8 }}>دیلر · Neuron</div>
+            <h1 style={{ margin: 0, fontSize: 26, fontFamily: "'Noto Kufi Arabic',sans-serif", fontWeight: 800 }}>بسته‌های فضای ذخیره‌سازی</h1>
+            <p style={{ margin: '8px 0 0', fontSize: 13.5, color: '#C9D3E3', lineHeight: 1.8, maxWidth: 520 }}>
+              برای هر بسته حجم (گیگابایت) و قیمت تومان بگذارید. مستأجرها از «شماره‌های من» همان بسته‌ها را می‌خرند و سهمیهٔ ضبط/صوتشان افزایش می‌یابد.
+            </p>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 16 }}>
+              <button type="button" onClick={addRow} style={{ border: 'none', background: '#fff', color: '#0B2545', padding: '10px 16px', borderRadius: 12, cursor: 'pointer', fontFamily: 'inherit', fontWeight: 800 }}>افزودن بسته</button>
+              <button type="button" onClick={() => this.setState({ page: 'tenants' })} style={{ border: '1px solid rgba(255,255,255,.28)', background: 'rgba(255,255,255,.1)', color: '#fff', padding: '10px 16px', borderRadius: 12, cursor: 'pointer', fontFamily: 'inherit', fontWeight: 600 }}>مستأجرها</button>
+            </div>
+          </section>
+
+          {form.map((row, i) => (
+            <div key={row.id || i} style={{ background: '#fff', border: '1px solid #E3E8EF', borderRadius: 16, padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <div style={{ fontWeight: 800 }}>بسته {fa(i + 1)}</div>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: '#5B6B82', cursor: 'pointer' }}>
+                  <input type="checkbox" checked={row.active !== false} onChange={e => setRow(i, { active: e.target.checked })} />
+                  فعال برای فروش به مستأجر
+                </label>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 10 }}>
+                <label style={{ fontSize: 11, color: '#5B6B82', display: 'flex', flexDirection: 'column', gap: 4 }}>عنوان نمایشی
+                  <input value={row.title} onChange={e => setRow(i, { title: e.target.value })} placeholder="مثلاً ۵ گیگابایت" style={inp} />
+                </label>
+                <label style={{ fontSize: 11, color: '#5B6B82', display: 'flex', flexDirection: 'column', gap: 4 }}>حجم (گیگابایت)
+                  <input value={row.gb} onChange={e => setRow(i, { gb: e.target.value.replace(/\D/g, '').slice(0, 3) })} dir="ltr" style={{ ...inp, textAlign: 'left' }} />
+                </label>
+                <label style={{ fontSize: 11, color: '#5B6B82', display: 'flex', flexDirection: 'column', gap: 4 }}>قیمت (تومان)
+                  <input value={row.priceToman} onChange={e => setRow(i, { priceToman: e.target.value.replace(/\D/g, '') })} dir="ltr" style={{ ...inp, textAlign: 'left' }} />
+                </label>
+                <label style={{ fontSize: 11, color: '#5B6B82', display: 'flex', flexDirection: 'column', gap: 4 }}>ترتیب نمایش
+                  <input value={row.sort} onChange={e => setRow(i, { sort: e.target.value.replace(/\D/g, '') })} dir="ltr" style={{ ...inp, textAlign: 'left' }} />
+                </label>
+                <label style={{ fontSize: 11, color: '#5B6B82', display: 'flex', flexDirection: 'column', gap: 4 }}>شناسه داخلی
+                  <input value={row.id} onChange={e => setRow(i, { id: e.target.value.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40) })} dir="ltr" style={{ ...inp, textAlign: 'left' }} />
+                </label>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <div style={{ fontSize: 12, color: '#7A889C' }}>
+                  پیش‌نمایش: <b>{row.title || (fa(row.gb || 1) + ' گیگابایت')}</b>
+                  {' · '}{fa(row.gb || 1)}GB · {fa((Number(row.priceToman) || 0).toLocaleString('en-US'))} تومان
+                </div>
+                <button type="button" onClick={() => removeRow(i)} disabled={form.length <= 1} style={{ border: '1px solid #f5c2c0', background: form.length <= 1 ? '#F7F9FC' : '#fdeceb', color: form.length <= 1 ? '#9AA6B8' : '#b42318', padding: '8px 12px', borderRadius: 10, cursor: form.length <= 1 ? 'not-allowed' : 'pointer', fontFamily: 'inherit', fontSize: 12.5 }}>حذف بسته</button>
+              </div>
+            </div>
+          ))}
+
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', position: 'sticky', bottom: 12 }}>
+            <button type="button" onClick={save} style={{ border: 'none', background: 'linear-gradient(135deg,#0A5C5B,#1D4E89)', color: '#fff', padding: '12px 18px', borderRadius: 12, cursor: 'pointer', fontFamily: 'inherit', fontWeight: 800 }}>ذخیره بسته‌ها</button>
+            <button type="button" onClick={addRow} style={{ border: '1px solid #E3E8EF', background: '#fff', padding: '12px 16px', borderRadius: 12, cursor: 'pointer', fontFamily: 'inherit', fontWeight: 600 }}>بسته جدید</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  renderStorageWarnBanner() {
+    if (!ME.tenantId) return null;
+    const st = (this.tenantInfo && this.tenantInfo.storage) || (this.state.accountData && this.state.accountData.storage) || null;
+    if (!st) return null;
+    const pct = Math.min(100, Number(st.pct) || 0);
+    if (pct < 80 && !st.full) return null;
+    const fa = n => String(n ?? '').replace(/\d/g, x => '۰۱۲۳۴۵۶۷۸۹'[x]);
+    const critical = st.full || pct >= 90;
+    const goAccount = () => this.setState({ page: 'account', voipOpen: false, repOpen: false, aiOpen: false });
+    return (
+      <div dir="rtl" style={{
+        position: 'sticky', top: ME.impersonating ? 48 : 0, zIndex: 75,
+        background: critical ? 'linear-gradient(90deg,#7F1D1D,#B42318)' : 'linear-gradient(90deg,#9A3412,#B54708)',
+        color: '#fff', padding: '11px 18px',
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap',
+        boxShadow: '0 10px 24px -16px rgba(0,0,0,.55)', fontFamily: "'IRANSansX',Tahoma,sans-serif",
+      }}>
+        <div style={{ fontSize: 13, fontWeight: 700, lineHeight: 1.7 }}>
+          {st.full
+            ? 'فضای ذخیره‌سازی پر است — ضبط و بارگذاری صوت جدید متوقف می‌شود تا فضای بیشتری بخرید.'
+            : critical
+              ? `هشدار جدی فضای ذخیره‌سازی: ${fa(pct)}٪ پر شده (≥۹۰٪). همین حالا بستهٔ فضا بخرید.`
+              : `هشدار فضای ذخیره‌سازی: ${fa(pct)}٪ پر شده (≥۸۰٪). قبل از پر شدن کامل، فضای بیشتر بخرید.`}
+        </div>
+        <button type="button" onClick={goAccount} style={{ border: 'none', background: '#fff', color: critical ? '#7F1D1D' : '#9A3412', padding: '8px 14px', borderRadius: 10, cursor: 'pointer', fontFamily: 'inherit', fontWeight: 800, fontSize: 13 }}>
+          خرید فضا
+        </button>
       </div>
     );
   }
@@ -4499,14 +4682,17 @@ class LiveApp extends React.Component {
   render() {
     const body = (this.state.page === 'tenants' && CAN('tenants'))
       ? this.renderTenantsPage()
-      : (this.state.page === 'dids' && CAN('tenants'))
-        ? this.renderDidInventoryPage()
-        : (this.state.page === 'account' && ME.tenantId)
-          ? this.renderAccountPage()
-          : <AppView vm={this.renderVals()} />;
+      : (this.state.page === 'storagePkgs' && CAN('tenants'))
+        ? this.renderStoragePackagesPage()
+        : (this.state.page === 'dids' && CAN('tenants'))
+          ? this.renderDidInventoryPage()
+          : (this.state.page === 'account' && ME.tenantId)
+            ? this.renderAccountPage()
+            : <AppView vm={this.renderVals()} />;
     return (
       <>
         {this.renderImpersonationBar()}
+        {this.renderStorageWarnBanner()}
         {body}
       </>
     );
@@ -4908,7 +5094,7 @@ export default class App extends LiveApp {
   const nav={calls:nv('calls',C.length),inbound:nv('inbound',C.filter(c=>c.dir==='in').length),voice:nv('voice',vms.filter(c=>fol(c)==='new').length),reports:nv('reports',''),survey:nv('survey',C.filter(c=>c.survey).length),ai:nv('ai',AI.length),vext:nv('vext',s.exts.length),vtrunk:nv('vtrunk',s.trunks.length),vqueue:nv('vqueue',s.vqs.length),vivr:nv('vivr',s.ivrs.length),vsound:nv('vsound',s.snds.length),vroute:nv('vroute',s.routes.length),vout:nv('vout',(s.oroutes||[]).length),vapi:nv('vapi',''),settings:nv('settings',''),users:nv('users',''),usage:nv('usage',''),sys:nv('sys',''),live:nv('live',(s.liveCalls||[]).length),days:nv('days',''),creports:nv('creports',''),bookings:nv('bookings',(s.bcData&&s.bcData.total&&s.bcData.total.todo)||''),breport:nv('breport',''),opconn:nv('opconn',''),bsurvey:nv('bsurvey',''),aiops:nv('aiops',''),vvm:nv('vvm',''),vsms:nv('vsms',''),refs:nv('refs',(s.refCount&&s.refCount.open)||''),aiconv:nv('aiconv',C.filter(c=>c.queue==='دستیار هوشمند').length),vbackup:nv('vbackup',(s.bk&&s.bk.items.filter(b=>b.status==='done').length)||''),vtime:nv('vtime',s.tconds.length),vring:nv('vring',s.rgroups.length),vfollow:nv('vfollow',Object.values(s.fmes||{}).filter(f=>f.on).length),vblack:nv('vblack',s.blist.length),vai:nv('vai',''),vagent:nv('vagent',''),vbook:nv('vbook',''),vcrm:nv('vcrm',''),vsurvey:nv('vsurvey',''),tenants:nv('tenants',''),billing:nv('billing',''),account:nv('account',''),unreached:nv('unreached','')};
   const isV=['vext','vtrunk','vqueue','vivr','vbook','vsound','vroute','vout','vtime','vring','vfollow','vblack','vbackup'].includes(s.page);
   nav.isVoip=isV;nav.voipMenu=!!s.voipOpen;nav.toggleVoip=()=>this.setState({voipOpen:!s.voipOpen,repOpen:false,aiOpen:false,mOpen:false});nav.closeVoip=()=>this.setState({voipOpen:false});
-  nav.voipTabBg=isV||['sys','settings','vapi','vai','vsurvey','vcrm','vagent','vbook','users','usage','vvm','vsms','tenants','billing','account'].includes(s.page)?'#F3F5F8':(s.voipOpen?'rgba(255,255,255,.12)':'transparent');
+  nav.voipTabBg=isV||['sys','settings','vapi','vai','vsurvey','vcrm','vagent','vbook','users','usage','vvm','vsms','tenants','storagePkgs','billing','account'].includes(s.page)?'#F3F5F8':(s.voipOpen?'rgba(255,255,255,.12)':'transparent');
   nav.voipTabFg=nav.voipTabBg==='#F3F5F8'?'#0B2545':'#C9D3E3';nav.voipChev=s.voipOpen?'rotate(180deg)':'none';
   const isR=['reports','days','creports','aiops','breport','opconn'].includes(s.page);
   nav.isRep=isR;nav.repMenu=!!s.repOpen;nav.toggleRep=()=>this.setState({repOpen:!s.repOpen,voipOpen:false,aiOpen:false,mOpen:false});nav.closeRep=()=>this.setState({repOpen:false});
@@ -4918,7 +5104,7 @@ export default class App extends LiveApp {
   nav.aiTabBg=isA?'#F3F5F8':(s.aiOpen?'rgba(255,255,255,.12)':'transparent');nav.aiTabFg=isA?'#0B2545':'#C9D3E3';nav.aiChev=s.aiOpen?'rotate(180deg)':'none';
   nav.mOpen=!!s.mOpen;nav.toggleM=()=>this.setState({mOpen:!s.mOpen,voipOpen:false,repOpen:false,aiOpen:false});nav.closeM=()=>this.setState({mOpen:false});
   nav.moreFg=s.mOpen?'#0E7C7B':'#7A889C';nav.moreBg=s.mOpen?'#E3F2F1':'transparent';
-  const is={};['calls','inbound','voice','reports','survey','ai','vext','vtrunk','vqueue','vivr','vsound','vroute','vtime','vring','vfollow','vblack','vout','unreached','vapi','billing','vbackup','settings','vai','vsurvey','vcrm','vagent','vbook','bookings','breport','bsurvey','aiconv','days','live','sys','usage','users','tenants','account','creports','vvm','vsms','refs','file','aiops','opconn'].forEach(p=>is[p]=s.page===p);
+  const is={};['calls','inbound','voice','reports','survey','ai','vext','vtrunk','vqueue','vivr','vsound','vroute','vtime','vring','vfollow','vblack','vout','unreached','vapi','billing','vbackup','settings','vai','vsurvey','vcrm','vagent','vbook','bookings','breport','bsurvey','aiconv','days','live','sys','usage','users','tenants','storagePkgs','account','creports','vvm','vsms','refs','file','aiops','opconn'].forEach(p=>is[p]=s.page===p);
   const qm=(c,q)=>!q||c.name.includes(q)||c.phoneRaw.includes(q.replace(/\s/g,''));
   const pill=(on)=>({bg:on?'#2E2F31':'#fff',fg:on?'#fff':'#3a3b3d',bd:on?'#2E2F31':'#e1e3dc'});
   const ops=OPS.map(o=>({id:o.id,label:o.name+' ('+o.ext+')'}));

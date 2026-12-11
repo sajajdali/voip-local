@@ -9,7 +9,11 @@ import {
   DEFAULT_TENANT_FEATURES, DID_POOL_MAX, DID_POOL_MIN, DID_POOL_PREFIX, FEATURE_SECTIONS, PLAN_PERIODS, TENANT_FEATURE_LABELS,
   cleanFeatures, cleanPlanPeriod, didFromSuffix, extendExpiry, isPoolDid, normalizePoolDid, planLabel, tenantAccess, type TenantFeatures,
 } from './tenant-scope';
-import { DEFAULT_STORAGE_MB, storageSnapshot, tenantUsedBytes } from './tenant-storage';
+import {
+  DEFAULT_STORAGE_MB, DEFAULT_STORAGE_PACKAGES, STORAGE_PACKAGES_KEY,
+  cleanStoragePackages, storageSnapshot, tenantUsedBytes,
+  type StoragePackage,
+} from './tenant-storage';
 import { resyncTenantOutbound, syncDidOutbound } from './tenant-outbound';
 
 export { DID_POOL_MIN, DID_POOL_MAX, DID_POOL_PREFIX, isPoolDid, normalizePoolDid };
@@ -237,32 +241,86 @@ export class TenantsService {
     return storageSnapshot((t as any).storageQuotaMb ?? DEFAULT_STORAGE_MB, used);
   }
 
-  async buyStorage(tenantId: string, opts: { gb?: number; success?: boolean; byUserId?: string; byName?: string; priceToman?: number }) {
+  /** Dealer (platform admin) catalog of sellable storage packages. */
+  async storagePackages(opts: { activeOnly?: boolean } = {}): Promise<StoragePackage[]> {
+    const row = await this.db.configEntry.findUnique({ where: { key: STORAGE_PACKAGES_KEY } });
+    const list = cleanStoragePackages(row?.data ?? DEFAULT_STORAGE_PACKAGES);
+    const pkgs = list.length ? list : DEFAULT_STORAGE_PACKAGES;
+    return opts.activeOnly ? pkgs.filter(p => p.active) : pkgs;
+  }
+
+  async saveStoragePackages(raw: any, me: Me): Promise<StoragePackage[]> {
+    const incoming = Array.isArray(raw) ? raw : Array.isArray(raw?.packages) ? raw.packages : null;
+    if (!incoming) throw new BadRequestException('فهرست بسته‌های فضا را ارسال کنید');
+    if (incoming.length > 40) throw new BadRequestException('حداکثر ۴۰ بسته می‌توانید تعریف کنید');
+    const packages = cleanStoragePackages(incoming);
+    if (!packages.length) throw new BadRequestException('حداقل یک بسته فضای معتبر لازم است');
+    await this.db.configEntry.upsert({
+      where: { key: STORAGE_PACKAGES_KEY },
+      create: { key: STORAGE_PACKAGES_KEY, data: { packages } as any, updatedBy: me.id },
+      update: { data: { packages } as any, updatedBy: me.id },
+    });
+    await this.db.auditLog.create({
+      data: { userId: me.id, userName: me.name, action: 'storagePackages.save', target: STORAGE_PACKAGES_KEY, detail: { count: packages.length } as any },
+    });
+    return packages;
+  }
+
+  async buyStorage(tenantId: string, opts: {
+    gb?: number; packageId?: string; success?: boolean; byUserId?: string; byName?: string; priceToman?: number;
+  }) {
     const t = await this.db.tenant.findUnique({ where: { id: tenantId } });
     if (!t) throw new BadRequestException('مستأجر پیدا نشد');
-    const gb = Math.max(1, Math.min(50, Math.floor(Number(opts.gb) || 1)));
-    const amount = Math.max(0, Math.floor(Number(opts.priceToman) || gb * 100000));
+
+    let gb = Math.max(1, Math.min(100, Math.floor(Number(opts.gb) || 0)));
+    let amount = Math.max(0, Math.floor(Number(opts.priceToman) || 0));
+    let packageId: string | null = null;
+    let packageTitle: string | null = null;
+
+    if (opts.packageId) {
+      const pkgs = await this.storagePackages({ activeOnly: true });
+      const hit = pkgs.find(p => p.id === String(opts.packageId));
+      if (!hit) throw new BadRequestException('بسته فضای انتخاب‌شده پیدا نشد یا غیرفعال است');
+      gb = hit.gb;
+      amount = hit.priceToman;
+      packageId = hit.id;
+      packageTitle = hit.title;
+    } else {
+      gb = Math.max(1, Math.min(100, Math.floor(Number(opts.gb) || 1)));
+      // Tenant self-buy without packageId must use catalog price for that size when available.
+      if (amount <= 0) {
+        const match = (await this.storagePackages({ activeOnly: true })).find(p => p.gb === gb);
+        amount = match ? match.priceToman : gb * 100000;
+      }
+    }
+
+    const period = packageId ? `storage:${packageId}` : `storage+${gb}g`;
+    const label = packageTitle || `${gb} گیگابایت`;
     if (opts.success === false) {
       await this.db.tenantPayment.create({
         data: {
-          tenantId, amount, period: `storage+${gb}g`, success: false, simulated: true,
-          note: `خرید ${gb} گیگابایت فضا ناموفق (شبیه‌ساز)`, byUserId: opts.byUserId || null, byName: opts.byName || null,
+          tenantId, amount, period, success: false, simulated: true,
+          note: `خرید بسته «${label}» ناموفق (شبیه‌ساز)`, byUserId: opts.byUserId || null, byName: opts.byName || null,
         },
       });
-      return { ok: false, message: 'پرداخت ناموفق بود؛ فضا افزایش نیافت', storage: await this.storageOf(tenantId) };
+      return { ok: false, message: 'پرداخت ناموفق بود؛ فضا افزایش نیافت', storage: await this.storageOf(tenantId), packages: await this.storagePackages({ activeOnly: true }) };
     }
     const cur = (t as any).storageQuotaMb ?? DEFAULT_STORAGE_MB;
     const next = cur + gb * 1024;
     await this.db.tenant.update({ where: { id: tenantId }, data: { storageQuotaMb: next } as any });
     await this.db.tenantPayment.create({
       data: {
-        tenantId, amount, period: `storage+${gb}g`, success: true, simulated: true,
-        note: `خرید ${gb} گیگابایت فضا (شبیه‌ساز) → سهمیه ${next} مگابایت`, byUserId: opts.byUserId || null, byName: opts.byName || null,
+        tenantId, amount, period, success: true, simulated: true,
+        note: `خرید بسته «${label}» (شبیه‌ساز) → +${gb}GB · سهمیه ${next} مگابایت`, byUserId: opts.byUserId || null, byName: opts.byName || null,
       },
     });
     forgetUser();
     const storage = await this.storageOf(tenantId);
-    return { ok: true, addedGb: gb, storageQuotaMb: next, storage, message: `${gb} گیگابایت به فضای شما اضافه شد` };
+    return {
+      ok: true, addedGb: gb, storageQuotaMb: next, storage, packageId, packageTitle: label,
+      message: `بسته «${label}» خریداری شد؛ ${gb} گیگابایت به فضای شما اضافه شد`,
+      packages: await this.storagePackages({ activeOnly: true }),
+    };
   }
 
   async applyPayment(tenantId: string, opts: { success: boolean; byUserId?: string; byName?: string; simulated?: boolean; note?: string }) {
@@ -372,6 +430,22 @@ export class TenantsController {
     return this.tenants.inventory({ q, status, page: Number(page) || 1, pageSize: Number(pageSize) || 100 });
   }
 
+  /** Dealer catalog: storage packages + prices (platform admin / دیلر). */
+  @Roles('admin')
+  @Get('storage-packages')
+  async listStoragePackages(@CurrentUser() me: Me) {
+    this.assertSuper(me);
+    return { packages: await this.tenants.storagePackages() };
+  }
+
+  @Roles('admin')
+  @Put('storage-packages')
+  async saveStoragePackages(@Body() b: any, @CurrentUser() me: Me) {
+    this.assertSuper(me);
+    const packages = await this.tenants.saveStoragePackages(b, me);
+    return { ok: true, packages, message: `${packages.length} بسته فضا ذخیره شد` };
+  }
+
   /** What the signed-in tenant user may see about their own access. */
   @AllowPaywall()
   @Get('me')
@@ -387,6 +461,7 @@ export class TenantsController {
     const access = tenantAccess(t);
     const payments = await this.db.tenantPayment.findMany({ where: { tenantId: t.id }, orderBy: { createdAt: 'desc' }, take: 10 });
     const storage = await this.tenants.storageOf(t.id);
+    const packages = await this.tenants.storagePackages({ activeOnly: true });
     return {
       superAdmin: false,
       loginUrl: 'https://voip.s8n.ir',
@@ -402,6 +477,7 @@ export class TenantsController {
       features,
       featureLabels: TENANT_FEATURE_LABELS,
       storage,
+      packages,
       dids: dids.map(d => ({ did: d.did, note: d.note || '' })),
       payments: payments.map(p => ({ id: p.id, at: p.createdAt, amount: p.amount, period: p.period, success: p.success, note: p.note })),
     };
@@ -415,17 +491,28 @@ export class TenantsController {
     return this.tenants.applyPayment(me.tenantId, { success: b.success !== false, byUserId: me.id, byName: me.name, simulated: true });
   }
 
-  /** Buy more storage via payment simulator (default +1 GB). */
+  /** Buy a dealer storage package (or legacy +N GB) via payment simulator. */
   @Post('me/storage/buy')
-  async myBuyStorage(@Body() b: { gb?: number; success?: boolean; priceToman?: number }, @CurrentUser() me: Me) {
+  async myBuyStorage(@Body() b: { gb?: number; packageId?: string; success?: boolean }, @CurrentUser() me: Me) {
     if (!me.tenantId) throw new ForbiddenException('فقط کاربران مستأجر');
-    return this.tenants.buyStorage(me.tenantId, { gb: b.gb, success: b.success !== false, priceToman: b.priceToman, byUserId: me.id, byName: me.name });
+    // Price always comes from dealer catalog when packageId is set; never trust client priceToman.
+    return this.tenants.buyStorage(me.tenantId, {
+      gb: b.gb, packageId: b.packageId, success: b.success !== false,
+      byUserId: me.id, byName: me.name,
+    });
   }
 
   @Get('me/storage')
   async myStorage(@CurrentUser() me: Me) {
     if (!me.tenantId) throw new ForbiddenException('فقط کاربران مستأجر');
     return this.tenants.storageOf(me.tenantId);
+  }
+
+  /** Active storage packages tenants may buy (dealer catalog). */
+  @Get('me/storage/packages')
+  async myStoragePackages(@CurrentUser() me: Me) {
+    if (!me.tenantId) throw new ForbiddenException('فقط کاربران مستأجر');
+    return { packages: await this.tenants.storagePackages({ activeOnly: true }) };
   }
 
   /** Tenant admin updates own inbound default destination. */
@@ -600,9 +687,12 @@ export class TenantsController {
 
   @Roles('admin')
   @Post(':id/storage/buy')
-  async adminBuyStorage(@Param('id') id: string, @Body() b: { gb?: number; success?: boolean; priceToman?: number }, @CurrentUser() me: Me) {
+  async adminBuyStorage(@Param('id') id: string, @Body() b: { gb?: number; packageId?: string; success?: boolean; priceToman?: number }, @CurrentUser() me: Me) {
     this.assertSuper(me);
-    return this.tenants.buyStorage(id, { gb: b.gb, success: b.success !== false, priceToman: b.priceToman, byUserId: me.id, byName: me.name });
+    return this.tenants.buyStorage(id, {
+      gb: b.gb, packageId: b.packageId, success: b.success !== false, priceToman: b.priceToman,
+      byUserId: me.id, byName: me.name,
+    });
   }
 
   @Roles('admin')
