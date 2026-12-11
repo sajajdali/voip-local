@@ -223,7 +223,10 @@ export function cleanBookingGraph(b: any, cur?: BookingSettings): Pick<BookingSe
   return { sections, offices, doctors, bookingIvrs, rootIvrId };
 }
 
-/** Layout for the RTL connection graph (panel + docs); pure, no DOM. */
+/**
+ * Tree layout for the connection view (IVR → key → child).
+ * Levels grow leftward in RTL (root high-x); siblings spaced vertically — no shared-column crossings.
+ */
 export function bookingGraphLayout(s: BookingSettings) {
   const ivrs = s.bookingIvrs || [];
   const doctors = s.doctors || [];
@@ -231,23 +234,72 @@ export function bookingGraphLayout(s: BookingSettings) {
   const offices = s.offices || [];
   const secBy = Object.fromEntries(sections.map(x => [x.id, x]));
   const offBy = Object.fromEntries(offices.map(x => [x.id, x]));
-  // RTL visual: IVRs on the right (high x), doctors on the left (low x)
-  const ivrNodes = ivrs.map((ivr, i) => ({
-    id: ivr.id, kind: 'ivr' as const, name: ivr.name, root: ivr.id === s.rootIvrId,
-    optCount: (ivr.opts || []).length,
-    x: 560, y: 48 + i * 120,
-  }));
-  const docNodes = doctors.map((d, i) => {
-    const sec = secBy[d.sectionId];
-    const off = offBy[d.officeId];
-    return {
-      id: d.id, kind: 'doc' as const, name: d.name,
-      sectionLabel: sec?.label || '', sectionApiId: sec?.apiId || '',
-      officeLabel: off?.label || '', officeApiId: off?.apiId || '',
-      doctorId: d.doctorId,
-      x: 48, y: 48 + i * 120,
-    };
-  });
+  const ivrBy = Object.fromEntries(ivrs.map(x => [x.id, x]));
+
+  const COL_W = 280;
+  const ROW_H = 110;
+  const PAD_X = 48;
+  const PAD_Y = 48;
+
+  type Pos = { id: string; kind: 'ivr' | 'doc'; depth: number; slot: number };
+  const placed = new Map<string, Pos>();
+  let nextSlot = 0;
+
+  const walk = (id: string, kind: 'ivr' | 'doc', depth: number, trail: Set<string>) => {
+    const key = kind + ':' + id;
+    if (placed.has(key)) return;
+    if (trail.has(key)) return;
+    placed.set(key, { id, kind, depth, slot: nextSlot++ });
+    if (kind !== 'ivr') return;
+    const ivr = ivrBy[id];
+    if (!ivr) return;
+    const nextTrail = new Set(trail); nextTrail.add(key);
+    for (const o of ivr.opts || []) {
+      const m = /^(ivr|doc):([A-Za-z0-9_-]+)$/.exec(o.dest || '');
+      if (!m) continue;
+      walk(m[2], m[1] as 'ivr' | 'doc', depth + 1, nextTrail);
+    }
+  };
+
+  const root = s.rootIvrId && ivrBy[s.rootIvrId] ? s.rootIvrId : (ivrs[0]?.id || '');
+  if (root) walk(root, 'ivr', 0, new Set());
+  // Orphans (unreachable from root) still appear, below the tree
+  for (const ivr of ivrs) {
+    if (!placed.has('ivr:' + ivr.id)) walk(ivr.id, 'ivr', 0, new Set());
+  }
+  for (const d of doctors) {
+    if (!placed.has('doc:' + d.id)) {
+      placed.set('doc:' + d.id, { id: d.id, kind: 'doc', depth: 1, slot: nextSlot++ });
+    }
+  }
+
+  const maxDepth = Math.max(0, ...[...placed.values()].map(p => p.depth));
+  const nodes: any[] = [];
+  for (const p of placed.values()) {
+    // RTL: depth 0 (root) on the right
+    const x = PAD_X + (maxDepth - p.depth) * COL_W;
+    const y = PAD_Y + p.slot * ROW_H;
+    if (p.kind === 'ivr') {
+      const ivr = ivrBy[p.id];
+      if (!ivr) continue;
+      nodes.push({
+        id: ivr.id, kind: 'ivr' as const, name: ivr.name, root: ivr.id === s.rootIvrId,
+        optCount: (ivr.opts || []).length, depth: p.depth, x, y,
+      });
+    } else {
+      const d = doctors.find(x => x.id === p.id);
+      if (!d) continue;
+      const sec = secBy[d.sectionId];
+      const off = offBy[d.officeId];
+      nodes.push({
+        id: d.id, kind: 'doc' as const, name: d.name,
+        sectionLabel: sec?.label || '', sectionApiId: sec?.apiId || '',
+        officeLabel: off?.label || '', officeApiId: off?.apiId || '',
+        doctorId: d.doctorId, depth: p.depth, x, y,
+      });
+    }
+  }
+
   const edges: { from: string; to: string; key: string; label: string }[] = [];
   for (const ivr of ivrs) {
     for (const o of ivr.opts || []) {
@@ -256,8 +308,9 @@ export function bookingGraphLayout(s: BookingSettings) {
       edges.push({ from: ivr.id, to: m[2], key: o.k, label: o.label || o.k });
     }
   }
-  const height = Math.max(280, 64 + Math.max(ivrs.length, doctors.length, 1) * 120);
-  return { nodes: [...ivrNodes, ...docNodes], edges, width: 860, height, rootIvrId: s.rootIvrId || '' };
+  const height = Math.max(280, PAD_Y + nextSlot * ROW_H + 40);
+  const width = Math.max(640, PAD_X * 2 + (maxDepth + 1) * COL_W);
+  return { nodes, edges, width, height, rootIvrId: s.rootIvrId || '', layout: 'tree' as const };
 }
 
 // ---------------------------------------------------------------- prompts and speech

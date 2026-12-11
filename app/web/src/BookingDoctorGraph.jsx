@@ -53,169 +53,253 @@ function Card({ title, sub, children, right }) {
   );
 }
 
-/** Polished RTL graph: IVRs on the right → doctors on the left. */
-function GraphCanvas({ sections, offices, doctors, ivrs, rootIvrId, sel, onSelect }) {
-  const layout = useMemo(() => {
-    const W = 860;
-    const NODE_W_IVR = 210;
-    const NODE_W_DOC = 230;
-    const NODE_H = 92;
-    const GAP_Y = 28;
-    const TOP = 56;
-    const xIvr = W - 40 - NODE_W_IVR; // right column
-    const xDoc = 40; // left column
+function DocChip({ d, sections, offices, active, onClick }) {
+  const sec = (sections || []).find((s) => s.id === d.sectionId);
+  const off = (offices || []).find((o) => o.id === d.officeId);
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      style={{
+        display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2,
+        textAlign: 'right', border: `1px solid ${active ? C.teal : '#C7E6E3'}`,
+        background: active ? C.tealSoft : '#fff', borderRadius: 12, padding: '10px 12px',
+        cursor: 'pointer', fontFamily: 'inherit', minWidth: 180, maxWidth: 280,
+        boxShadow: '0 4px 14px -8px rgba(11,37,69,.18)',
+      }}
+    >
+      <span style={{ fontSize: 13, fontWeight: 800, color: C.navy }}>{d.name}</span>
+      <span style={{ fontSize: 11, color: C.mute }}>{sec?.label || '—'} · {off?.label || '—'}</span>
+      <span style={{ fontSize: 11, fontWeight: 700, color: C.tealDeep }}>پزشک {fa(d.doctorId)}</span>
+    </button>
+  );
+}
 
-    const ivrNodes = (ivrs || []).map((ivr, i) => ({
-      id: ivr.id,
-      kind: 'ivr',
-      name: ivr.name,
-      root: ivr.id === rootIvrId,
-      opts: ivr.opts || [],
-      x: xIvr,
-      y: TOP + i * (NODE_H + GAP_Y),
-      w: NODE_W_IVR,
-      h: NODE_H,
-    }));
+/**
+ * Usable tree flow: IVR → key badge → next IVR or doctor.
+ * Nested under each option — no crossing edges, spaced, editable destinations.
+ */
+function GraphCanvas({ sections, offices, doctors, ivrs, rootIvrId, sel, onSelect, onSetOptDest, onAddOpt, onDelOpt }) {
+  const ivrBy = useMemo(() => Object.fromEntries((ivrs || []).map((i) => [i.id, i])), [ivrs]);
+  const docBy = useMemo(() => Object.fromEntries((doctors || []).map((d) => [d.id, d])), [doctors]);
 
-    const docNodes = (doctors || []).map((d, i) => {
-      const sec = (sections || []).find((s) => s.id === d.sectionId);
-      const off = (offices || []).find((o) => o.id === d.officeId);
-      return {
-        id: d.id,
-        kind: 'doc',
-        name: d.name,
-        sectionLabel: sec?.label || '—',
-        officeLabel: off?.label || '—',
-        doctorId: d.doctorId,
-        x: xDoc,
-        y: TOP + i * (NODE_H + GAP_Y),
-        w: NODE_W_DOC,
-        h: NODE_H,
-      };
-    });
-
-    const byId = Object.fromEntries([...ivrNodes, ...docNodes].map((n) => [n.id, n]));
-    const edges = [];
-    for (const ivr of ivrs || []) {
-      for (const o of ivr.opts || []) {
-        const m = /^(ivr|doc):([A-Za-z0-9_-]+)$/.exec(o.dest || '');
-        if (!m || !byId[m[2]]) continue;
-        edges.push({ from: ivr.id, to: m[2], key: o.k, label: o.label || o.k, toKind: m[1] });
+  const reachable = useMemo(() => {
+    const seen = new Set();
+    const q = [];
+    const root = rootIvrId && ivrBy[rootIvrId] ? rootIvrId : (ivrs || [])[0]?.id;
+    if (root) q.push(root);
+    while (q.length) {
+      const id = q.shift();
+      if (seen.has(id)) continue;
+      seen.add(id);
+      for (const o of ivrBy[id]?.opts || []) {
+        const m = /^ivr:([A-Za-z0-9_-]+)$/.exec(o.dest || '');
+        if (m && !seen.has(m[1])) q.push(m[1]);
       }
     }
+    return seen;
+  }, [ivrs, ivrBy, rootIvrId]);
 
-    const height = Math.max(300, TOP + Math.max(ivrNodes.length, docNodes.length, 1) * (NODE_H + GAP_Y) + 24);
-    return { nodes: [...ivrNodes, ...docNodes], edges, byId, width: W, height, NODE_H };
-  }, [sections, offices, doctors, ivrs, rootIvrId]);
+  const orphans = (ivrs || []).filter((i) => !reachable.has(i.id));
 
-  const edgePath = (e) => {
-    const a = layout.byId[e.from];
-    const b = layout.byId[e.to];
-    if (!a || !b) return null;
-    // Exit left side of IVR (RTL flow toward doctors / other IVRs)
-    const x1 = a.x;
-    const y1 = a.y + a.h / 2;
-    const x2 = b.kind === 'ivr' ? b.x + b.w : b.x + b.w;
-    const y2 = b.y + b.h / 2;
-    const dx = Math.max(48, Math.abs(x1 - x2) * 0.42);
-    return {
-      d: `M ${x1} ${y1} C ${x1 - dx} ${y1}, ${x2 + dx} ${y2}, ${x2} ${y2}`,
-      mx: (x1 + x2) / 2,
-      my: (y1 + y2) / 2,
-      e,
-    };
+  const destSelect = (ivrId, optIdx, current, selfId) => (
+    <select
+      style={{ ...field, minWidth: 200, background: C.soft }}
+      value={current || ''}
+      onChange={(e) => onSetOptDest?.(ivrId, optIdx, { dest: e.target.value })}
+      onClick={(e) => e.stopPropagation()}
+    >
+      <option value="">— انتخاب مقصد —</option>
+      <optgroup label="پزشک">
+        {(doctors || []).map((d) => <option key={d.id} value={'doc:' + d.id}>{d.name}</option>)}
+      </optgroup>
+      <optgroup label="IVR">
+        {(ivrs || []).filter((x) => x.id !== selfId).map((x) => <option key={x.id} value={'ivr:' + x.id}>{x.name}</option>)}
+      </optgroup>
+    </select>
+  );
+
+  const renderIvr = (ivrId, depth, trail) => {
+    const ivr = ivrBy[ivrId];
+    if (!ivr) return null;
+    const loop = trail.has(ivrId);
+    const active = sel?.kind === 'ivr' && sel?.id === ivrId;
+    const isRoot = ivrId === rootIvrId;
+    const nextTrail = new Set(trail); nextTrail.add(ivrId);
+
+    return (
+      <div key={`tree-${ivrId}-${depth}-${[...trail].join('.')}`} style={{ display: 'flex', flexDirection: 'column', gap: 12, marginRight: depth ? 28 : 0 }}>
+        {depth > 0 ? (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: C.faint, fontSize: 12, fontWeight: 700, marginBottom: -4 }}>
+            <span style={{ width: 18, height: 1, background: C.line }} />
+            ادامه از کلید بالا
+          </div>
+        ) : null}
+
+        <div
+          style={{
+            background: active ? C.blueSoft : '#fff',
+            border: `1px solid ${active ? C.blue : C.line}`,
+            borderRadius: 18,
+            overflow: 'hidden',
+            boxShadow: '0 8px 24px -16px rgba(11,37,69,.28)',
+          }}
+        >
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={() => onSelect?.({ kind: 'ivr', id: ivrId })}
+            style={{
+              display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+              padding: '14px 16px', cursor: 'pointer',
+              background: isRoot ? C.navy : C.blueSoft,
+              color: isRoot ? '#E8F7F5' : C.navy,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div style={{ width: 10, height: 10, borderRadius: 99, background: isRoot ? '#F2B134' : C.blue }} />
+              <div>
+                <div style={{ fontWeight: 800, fontSize: 15 }}>{ivr.name}</div>
+                <div style={{ fontSize: 11, opacity: 0.75, marginTop: 2 }}>
+                  {isRoot ? 'IVR ورودی · شروع تماس' : 'زیرمنوی نوبت'} · {fa((ivr.opts || []).length)} کلید
+                </div>
+              </div>
+            </div>
+            {isRoot ? (
+              <span style={{ fontSize: 11, fontWeight: 800, background: C.sand, color: C.gold, border: '1px solid #E8D7A8', padding: '4px 10px', borderRadius: 999 }}>ورودی</span>
+            ) : null}
+          </div>
+
+          {loop ? (
+            <div style={{ padding: '12px 16px', fontSize: 12, color: C.mute }}>↻ این منو بالاتر در مسیر آمده (حلقه)</div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column' }}>
+              {(ivr.opts || []).length === 0 ? (
+                <div style={{ padding: '14px 16px', fontSize: 12, color: C.mute }}>هنوز کلیدی تعریف نشده</div>
+              ) : null}
+              {(ivr.opts || []).map((o, idx) => {
+                const m = /^(ivr|doc):([A-Za-z0-9_-]+)$/.exec(o.dest || '');
+                const destDoc = m?.[1] === 'doc' ? docBy[m[2]] : null;
+                const destIvr = m?.[1] === 'ivr' ? ivrBy[m[2]] : null;
+                return (
+                  <div key={idx} style={{ borderTop: `1px solid ${C.line}`, padding: '16px 18px', background: idx % 2 ? C.soft : '#fff' }}>
+                    <div style={{ display: 'flex', gap: 14, alignItems: 'stretch' }}>
+                      <div style={{
+                        flex: '0 0 52px', width: 52, minHeight: 52, borderRadius: 16,
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                        background: C.tealSoft, border: `1.5px solid #B7DED9`, color: C.tealDeep,
+                        fontWeight: 900, fontSize: 22, fontFamily: 'Vazirmatn, Tahoma, sans-serif',
+                      }}>
+                        {fa(o.k || '؟')}
+                      </div>
+                      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0 }}>
+                        <div style={{ display: 'flex', gap: 10, alignItems: 'end', flexWrap: 'wrap' }}>
+                          <label style={{ ...labelSt, flex: '1 1 160px' }}>برچسب روی تلفن
+                            <input
+                              style={{ ...field, fontWeight: 700 }}
+                              value={o.label || ''}
+                              placeholder="مثلاً دکتر زمانی"
+                              onChange={(e) => onSetOptDest?.(ivrId, idx, { label: e.target.value })}
+                              onClick={(e) => e.stopPropagation()}
+                            />
+                          </label>
+                          <label style={{ ...labelSt, flex: '1 1 220px' }}>مقصد بعد از این کلید
+                            {destSelect(ivrId, idx, o.dest, ivrId)}
+                          </label>
+                          <button type="button" onClick={(e) => { e.stopPropagation(); onDelOpt?.(ivrId, idx); }} style={{ ...btnGhost, color: C.danger, padding: '9px 12px', marginBottom: 1 }} title="حذف کلید">حذف</button>
+                        </div>
+                        {destDoc ? (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                            <span style={{ fontSize: 12, fontWeight: 800, color: C.teal }}>← می‌رود به</span>
+                            <DocChip
+                              d={destDoc}
+                              sections={sections}
+                              offices={offices}
+                              active={sel?.kind === 'doc' && sel?.id === destDoc.id}
+                              onClick={(e) => { e.stopPropagation(); onSelect?.({ kind: 'doc', id: destDoc.id }); }}
+                            />
+                          </div>
+                        ) : null}
+                        {destIvr && !destDoc ? (
+                          <div style={{ fontSize: 12, fontWeight: 800, color: C.blue }}>← می‌رود به زیرمنوی «{destIvr.name}» (پایین)</div>
+                        ) : null}
+                        {!destDoc && !destIvr ? (
+                          <div style={{ fontSize: 12, color: C.danger }}>مقصد انتخاب نشده</div>
+                        ) : null}
+                      </div>
+                    </div>
+                    {destIvr && !trail.has(destIvr.id) ? (
+                      <div style={{ marginTop: 14, marginRight: 66, paddingRight: 14, borderRight: `3px solid #C9D8EF` }}>
+                        {renderIvr(destIvr.id, depth + 1, nextTrail)}
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
+              <div style={{ borderTop: `1px dashed ${C.line}`, padding: '10px 16px' }}>
+                <button
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); onAddOpt?.(ivrId); }}
+                  style={{ ...btnGhost, color: C.blue, borderStyle: 'dashed' }}
+                >
+                  ＋ کلید جدید برای این منو
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    );
   };
 
-  const empty = !layout.nodes.length;
+  const root = rootIvrId && ivrBy[rootIvrId] ? rootIvrId : (ivrs || [])[0]?.id;
+  const empty = !(ivrs || []).length && !(doctors || []).length;
 
   return (
-    <div style={{ position: 'relative', overflow: 'auto', borderRadius: 18, border: `1px solid ${C.line}`, background: `linear-gradient(165deg, #FBFCFF 0%, ${C.blueSoft} 42%, ${C.tealSoft} 100%)`, minHeight: 300 }} dir="rtl">
-      <div style={{ position: 'absolute', top: 12, right: 16, left: 16, display: 'flex', justifyContent: 'space-between', pointerEvents: 'none', zIndex: 2 }}>
-        <div style={{ fontSize: 11, fontWeight: 800, color: C.tealDeep, background: 'rgba(255,255,255,.88)', border: `1px solid #C7E6E3`, padding: '4px 10px', borderRadius: 999 }}>پزشکان</div>
-        <div style={{ fontSize: 11, fontWeight: 800, color: C.blue, background: 'rgba(255,255,255,.88)', border: `1px solid #C9D8EF`, padding: '4px 10px', borderRadius: 999 }}>منوهای IVR</div>
+    <div
+      style={{
+        borderRadius: 18, border: `1px solid ${C.line}`,
+        background: `linear-gradient(180deg, #FBFCFF 0%, ${C.soft} 100%)`,
+        padding: 18, minHeight: 280, display: 'flex', flexDirection: 'column', gap: 16,
+      }}
+      dir="rtl"
+    >
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+        <div style={{ fontSize: 12, color: C.mute, lineHeight: 1.7 }}>
+          جریان خوانا: <b style={{ color: C.navy }}>منو</b> → <b style={{ color: C.tealDeep }}>کلید</b> → <b style={{ color: C.tealDeep }}>پزشک یا زیرمنو</b>. مقصد هر کلید را همین‌جا عوض کنید.
+        </div>
+        <div style={{ fontSize: 11, fontWeight: 800, color: C.blue, background: C.blueSoft, border: '1px solid #C9D8EF', padding: '4px 10px', borderRadius: 999 }}>
+          درخت اتصال
+        </div>
       </div>
-      <svg width={layout.width} height={layout.height} viewBox={`0 0 ${layout.width} ${layout.height}`} style={{ display: 'block', minWidth: layout.width }}>
-        <defs>
-          <marker id="bkArr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-            <path d="M 0 0 L 10 5 L 0 10 z" fill={C.teal} />
-          </marker>
-          <filter id="bkShadow" x="-20%" y="-20%" width="140%" height="140%">
-            <feDropShadow dx="0" dy="6" stdDeviation="8" floodColor="rgba(11,37,69,.12)" />
-          </filter>
-          <linearGradient id="bkRail" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0%" stopColor={C.teal} stopOpacity="0.15" />
-            <stop offset="100%" stopColor={C.blue} stopOpacity="0.15" />
-          </linearGradient>
-        </defs>
 
-        {/* soft center rail */}
-        <rect x="300" y="40" width="260" height={layout.height - 64} rx="24" fill="url(#bkRail)" />
+      {empty ? (
+        <div style={{ padding: '40px 12px', textAlign: 'center', color: C.mute, fontSize: 13 }}>
+          ابتدا بخش، مطب، پزشک و یک IVR ورودی بسازید
+        </div>
+      ) : null}
 
-        {layout.edges.map((e, i) => {
-          const p = edgePath(e);
-          if (!p) return null;
-          return (
-            <g key={`e${i}`}>
-              <path d={p.d} fill="none" stroke="#9FCFCC" strokeWidth="3" strokeLinecap="round" opacity="0.55" />
-              <path d={p.d} fill="none" stroke={C.teal} strokeWidth="1.75" strokeLinecap="round" markerEnd="url(#bkArr)" />
-              <rect x={p.mx - 16} y={p.my - 12} width="32" height="24" rx="12" fill="#fff" stroke={C.teal} strokeWidth="1.5" />
-              <text x={p.mx} y={p.my + 4} textAnchor="middle" fontSize="12" fontWeight="800" fill={C.tealDeep} fontFamily="Vazirmatn, Tahoma, sans-serif">{fa(e.key)}</text>
-            </g>
-          );
-        })}
+      {root ? renderIvr(root, 0, new Set()) : null}
 
-        {layout.nodes.map((n) => {
-          const active = sel && sel.id === n.id && sel.kind === n.kind;
-          const isIvr = n.kind === 'ivr';
-          const accent = isIvr ? (n.root ? C.navy : C.blue) : C.tealDeep;
-          const fill = active ? (isIvr ? C.blueSoft : C.tealSoft) : '#fff';
-          return (
-            <g key={n.kind + n.id} onClick={() => onSelect?.({ kind: n.kind, id: n.id })} style={{ cursor: 'pointer' }}>
-              <rect x={n.x} y={n.y} width={n.w} height={n.h} rx="16" fill={fill} stroke={active ? accent : C.line} strokeWidth={active ? 2 : 1} filter="url(#bkShadow)" />
-              <rect x={n.x} y={n.y + 12} width="5" height={n.h - 24} rx="3" fill={accent} />
-              {n.root ? (
-                <g>
-                  <rect x={n.x + n.w - 64} y={n.y + 10} width="50" height="20" rx="10" fill={C.sand} stroke="#E8D7A8" />
-                  <text x={n.x + n.w - 39} y={n.y + 24} textAnchor="middle" fontSize="10" fontWeight="800" fill={C.gold} fontFamily="Vazirmatn, Tahoma, sans-serif">ورودی</text>
-                </g>
-              ) : null}
-              <text x={n.x + n.w - 16} y={n.y + 32} textAnchor="end" fontSize="14" fontWeight="800" fill={C.navy} fontFamily="'Noto Kufi Arabic', Vazirmatn, sans-serif">
-                {n.name}
-              </text>
-              {isIvr ? (
-                <text x={n.x + n.w - 16} y={n.y + 56} textAnchor="end" fontSize="11" fill={C.mute} fontFamily="Vazirmatn, Tahoma, sans-serif">
-                  {fa((n.opts || []).length)} کلید · {n.root ? 'شروع تماس' : 'زیرمنو'}
-                </text>
-              ) : (
-                <>
-                  <text x={n.x + n.w - 16} y={n.y + 54} textAnchor="end" fontSize="11" fill={C.mute} fontFamily="Vazirmatn, Tahoma, sans-serif">
-                    {n.sectionLabel} · {n.officeLabel}
-                  </text>
-                  <text x={n.x + n.w - 16} y={n.y + 74} textAnchor="end" fontSize="11" fontWeight="700" fill={C.tealDeep} fontFamily="Vazirmatn, Tahoma, sans-serif">
-                    پزشک {fa(n.doctorId)}
-                  </text>
-                </>
-              )}
-              {isIvr && (n.opts || []).length ? (
-                <text x={n.x + 18} y={n.y + 74} textAnchor="start" fontSize="10" fill={C.faint} fontFamily="Vazirmatn, Tahoma, sans-serif" direction="ltr">
-                  {(n.opts || []).slice(0, 4).map((o) => fa(o.k)).join(' · ')}
-                </text>
-              ) : null}
-            </g>
-          );
-        })}
+      {orphans.length ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 8 }}>
+          <div style={{ fontSize: 12, fontWeight: 800, color: C.mute }}>IVRهای خارج از مسیر ورودی</div>
+          {orphans.map((iv) => renderIvr(iv.id, 0, new Set()))}
+        </div>
+      ) : null}
 
-        {empty ? (
-          <text x={layout.width / 2} y={layout.height / 2} textAnchor="middle" fontSize="14" fill={C.mute} fontFamily="Vazirmatn, Tahoma, sans-serif">
-            بخش، مطب، پزشک و IVR را اضافه کنید تا نقشه اتصال ساخته شود
-          </text>
-        ) : null}
-      </svg>
-      {!empty ? (
-        <div style={{ position: 'absolute', bottom: 10, left: 16, right: 16, display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
-          <div style={{ fontSize: 11, color: C.mute, background: 'rgba(255,255,255,.9)', border: `1px solid ${C.line}`, padding: '5px 12px', borderRadius: 999 }}>
-            جریان تماس از راست (IVR) به چپ (پزشک) — عدد روی خط همان کلید تلفن است
-          </div>
+      {(doctors || []).length && !root ? (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+          {(doctors || []).map((d) => (
+            <DocChip
+              key={d.id}
+              d={d}
+              sections={sections}
+              offices={offices}
+              active={sel?.kind === 'doc' && sel?.id === d.id}
+              onClick={() => onSelect?.({ kind: 'doc', id: d.id })}
+            />
+          ))}
         </div>
       ) : null}
     </div>
@@ -343,7 +427,29 @@ export default function BookingDoctorGraph({ value, onChange, onTestDoctor }) {
             ivrs={ivrs}
             rootIvrId={rootIvrId}
             sel={sel}
-            onSelect={(x) => { setSel(x); setTab(x.kind === 'doc' ? 'doctors' : 'ivrs'); }}
+            onSelect={(x) => { setSel(x); }}
+            onSetOptDest={(ivrId, idx, patch) => {
+              const iv = ivrs.find((x) => x.id === ivrId);
+              if (!iv) return;
+              const opts = [...(iv.opts || [])];
+              opts[idx] = { ...opts[idx], ...patch };
+              updIvr(ivrId, { opts });
+            }}
+            onAddOpt={(ivrId) => {
+              const iv = ivrs.find((x) => x.id === ivrId);
+              if (!iv) return;
+              const used = new Set((iv.opts || []).map((o) => o.k));
+              let k = '1';
+              for (const d of '1234567890') { if (!used.has(d)) { k = d; break; } }
+              updIvr(ivrId, {
+                opts: [...(iv.opts || []), { k, label: 'گزینه', dest: doctors[0] ? 'doc:' + doctors[0].id : '' }],
+              });
+            }}
+            onDelOpt={(ivrId, idx) => {
+              const iv = ivrs.find((x) => x.id === ivrId);
+              if (!iv) return;
+              updIvr(ivrId, { opts: (iv.opts || []).filter((_, i) => i !== idx) });
+            }}
           />
         ) : null}
 
