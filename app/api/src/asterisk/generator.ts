@@ -823,8 +823,9 @@ function dialplan(cfg: VoipConfig, opts: { hookUrl: string; hookSecret: string }
     // the booking line's own codes, for desk-phone tests (booking menu / follow-up)
     ...(cfg.booking?.enabled && /^[0-9*#]+$/.test(cfg.booking.code || '') ? [`exten => ${cfg.booking.code},1,Goto(cc-book,s,1)`] : []),
     ...(cfg.booking?.enabled && /^[0-9*#]+$/.test(cfg.booking.trackCode || '') ? [`exten => ${cfg.booking.trackCode},1,Goto(cc-book,track,1)`] : []),
-    // *88<DID>: test an inbound route from a desk phone (caller ID = this extension)
-    'exten => _*88.,1,Set(CALLERID(num)=${CALLERID(num)})',
+    // *88<DID>: desk-phone inbound sim. Prefer AstDB cctestcid/<ext> (panel «شماره من»), else keep extension CID.
+    'exten => _*88.,1,Set(CC_TESTCID=${DB(cctestcid/${FILTER(0-9,${CALLERID(num)})})})',
+    ' same => n,ExecIf($["${CC_TESTCID}"!=""]?Set(CALLERID(num)=${CC_TESTCID}):Set(CALLERID(num)=${CALLERID(num)}))',
     ' same => n,Set(__CC_DID=${EXTEN:3})',
     ' same => n,Goto(cc-inbound,s,1)',
     'exten => *43,1,Answer()',

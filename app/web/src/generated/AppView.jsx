@@ -9822,7 +9822,9 @@ export default function AppView({ vm }) {
               <div>
                 <div style={{fontWeight: "700", fontSize: "14px"}}>{"تست مسیر تماس"}</div>
                 <div style={{fontSize: "12px", color: "#9FB0C8", marginTop: "2px"}}>
-                  {"شماره ورودی و تماس‌گیرنده را وارد کنید تا مسیر تماس با در نظر گرفتن لیست سیاه و شرایط زمانی نمایش داده شود."}
+                  {"شماره ورودی و تماس‌گیرنده را وارد کنید تا مسیر تماس با در نظر گرفتن لیست سیاه و شرایط زمانی نمایش داده شود. برای تماس واقعی آزمایشی روی سانترال، «اجرا روی سانترال» را بزنید یا از داخلی کد "}
+                  <b style={{direction: "ltr", display: "inline-block", color: "#fff"}}>{vm.vr?.deskCode || "*88…"}</b>
+                  {" را بگیرید."}
                 </div>
               </div>
               <div style={{display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))", gap: "14px"}}>
@@ -9845,6 +9847,18 @@ export default function AppView({ vm }) {
                   </span>
                 </React.Fragment>)}
               </div>
+              {(vm.vr?.canLive) ? (<>
+                <div style={{display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "center", borderTop: "1px solid rgba(255,255,255,.12)", paddingTop: "12px"}}>
+                  <label style={{display: "flex", alignItems: "center", gap: "8px", fontSize: "12px", color: "#C7D6EA", cursor: "pointer"}}>
+                    <input type="checkbox" checked={!!vm.vr?.hear} onChange={vm.vr?.togHear} />
+                    {"اول داخلی من زنگ بخورد"}
+                  </label>
+                  <button onClick={vm.vr?.runLive} disabled={!!vm.vr?.liveBusy} style={{border: "none", background: "linear-gradient(135deg,#0E7C7B,#2BB3A3)", color: "#fff", padding: "9px 14px", borderRadius: "10px", fontSize: "12.5px", fontWeight: "700", cursor: vm.vr?.liveBusy ? "wait" : "pointer", fontFamily: "inherit"}}>
+                    {vm.vr?.liveBusy ? "در حال برقراری…" : "اجرا روی سانترال"}
+                  </button>
+                  <span style={{fontSize: "11.5px", color: "#9FB0C8", direction: "ltr"}}>{vm.vr?.deskHint}</span>
+                </div>
+              </>) : null}
             </div>
             <div style={{display: "flex", flexWrap: "wrap", gap: "18px", alignItems: "flex-start"}}>
               <div style={{background: "#fff", border: "1px solid #E3E8EF", borderRadius: "16px", boxShadow: "0 1px 2px rgba(11,37,69,.04),0 14px 34px -20px rgba(11,37,69,.22)", flex: "1 1 300px", minWidth: "0"}}>

@@ -2137,7 +2137,14 @@ class LiveApp extends React.Component {
   async loadAccount() {
     try {
       const d = await api('/tenants/me');
-      this.setState({ accountData: d });
+      let savedCid = '';
+      try { savedCid = localStorage.getItem('cc.testInCid') || ''; } catch (e) { /* private mode */ }
+      const firstDid = (d.dids && d.dids[0] && d.dids[0].did) || '';
+      this.setState({
+        accountData: d,
+        testInCid: this.state.testInCid || savedCid,
+        testInDid: this.state.testInDid || firstDid,
+      });
       if (d && d.tenant) this.tenantInfo = { ...(this.tenantInfo || {}), ...d.tenant, dids: d.dids || [], storage: d.storage, features: d.features };
     } catch (e) { this.toast('بارگذاری حساب ناموفق بود: ' + e.message); }
   }
@@ -3711,6 +3718,39 @@ class LiveApp extends React.Component {
     }
   }
 
+  /** Inbound test call: AMI Local/@from-trunk (or hear via desk) with the user's CallerID. */
+  async runSimulateInbound(fromRoute) {
+    const s = this.state;
+    const did = fromRoute ? s.testDid : (s.testInDid || (s.accountData && s.accountData.dids && s.accountData.dids[0] && s.accountData.dids[0].did) || '');
+    const cid = fromRoute ? s.testCid : (s.testInCid || '');
+    if (!String(did || '').replace(/\D/g, '')) { this.toast('DID مقصد را انتخاب کنید'); return; }
+    this.setState({ testInBusy: true });
+    try {
+      try { if (cid) localStorage.setItem('cc.testInCid', String(cid).replace(/\D/g, '')); } catch (e) { /* ignore */ }
+      const r = await api('/calls/simulate-inbound', {
+        did, cid, hear: fromRoute ? !!s.testInHear : !!s.testInHear, name: ME.name || 'تست ورودی',
+      });
+      this.toast(r.message || ('تست ورودی برقرار شد · کد میز: ' + (r.dialCode || '')));
+      if (!fromRoute && r.dialCode) this.setState({ testInDialCode: r.dialCode });
+    } catch (e) {
+      this.toast('تست ورودی ناموفق: ' + e.message);
+    } finally {
+      this.setState({ testInBusy: false });
+    }
+  }
+
+  async saveTestInboundCid() {
+    const cid = String(this.state.testInCid || '').replace(/\D/g, '');
+    if (!cid) { this.toast('شماره موبایل را وارد کنید'); return; }
+    try {
+      try { localStorage.setItem('cc.testInCid', cid); } catch (e) { /* ignore */ }
+      const r = await api('/calls/test-inbound-cid', { cid });
+      this.toast(r.dialHint || 'شماره برای *88 ذخیره شد');
+    } catch (e) {
+      this.toast('ذخیره شماره تست ناموفق: ' + e.message);
+    }
+  }
+
   onCallback(e) {
     const c = this.state.call;
     if (!c || c.origId !== e.origId) return;
@@ -4239,7 +4279,7 @@ class LiveApp extends React.Component {
           <div style={{ background: '#fff', border: '1px solid #9FCFCC', borderRadius: 16, padding: 18 }}>
             <div style={{ fontWeight: 800, marginBottom: 6 }}>شماره‌های من (DID)</div>
             <div style={{ fontSize: 12.5, color: '#5B6B82', lineHeight: 1.9, marginBottom: 12 }}>
-              تماس ورودی به این شماره‌ها وارد منوی تلفنی (IVR) حساب شما می‌شود. برای تست، یکی از شماره‌ها را از خط بیرونی بگیرید.
+              تماس ورودی به این شماره‌ها وارد منوی تلفنی (IVR) حساب شما می‌شود. برای تست واقعی بدون خط بیرونی، پایین «تماس آزمایشی ورودی» را بزنید یا از داخلی کد <b dir="ltr">*88</b>+DID را بگیرید.
             </div>
             {(d.dids || []).length ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -4251,6 +4291,7 @@ class LiveApp extends React.Component {
                         {i === 0 ? 'پیشنهاد تست ورودی · منوی IVR' : 'ورودی به همان منوی IVR'}
                         {x.note ? ' · ' + x.note : ''}
                       </div>
+                      <div dir="ltr" style={{ fontSize: 12, fontWeight: 700, color: '#0A5C5B', marginTop: 4 }}>*88{x.did}</div>
                     </div>
                     <span style={{ fontSize: 11, fontWeight: 700, color: '#0A5C5B', background: '#E3F2F1', border: '1px solid #C7E6E3', borderRadius: 999, padding: '4px 10px' }}>تخصیص‌شده</span>
                   </div>
@@ -4260,6 +4301,61 @@ class LiveApp extends React.Component {
               <div style={{ color: '#7A889C', fontSize: 13, lineHeight: 1.8 }}>هنوز شماره‌ای به این مستأجر تخصیص داده نشده است. از مدیر سامانه بخواهید DID اختصاص دهد.</div>
             )}
           </div>
+
+          {(d.dids || []).length ? (
+            <div style={{ background: '#0B2545', color: '#fff', borderRadius: 16, padding: 18, display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div>
+                <div style={{ fontWeight: 800, fontSize: 15 }}>تماس آزمایشی ورودی</div>
+                <div style={{ fontSize: 12.5, color: '#9FB0C8', marginTop: 4, lineHeight: 1.9 }}>
+                  شماره موبایل خودتان را وارد کنید تا تماس مثل یک تماس ورودی واقعی با همان CallerID روی DID شما برقرار شود — در «تماس‌های زنده» و «تماس‌های ورودی» ببینید.
+                </div>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 12 }}>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11, color: '#9FB0C8', fontWeight: 600 }}>
+                  شماره من (CallerID)
+                  <input
+                    value={s.testInCid || ''}
+                    onChange={e => this.setState({ testInCid: e.target.value })}
+                    placeholder="0912…"
+                    dir="ltr"
+                    style={{ border: '1px solid rgba(255,255,255,.25)', borderRadius: 10, padding: '9px 12px', background: 'rgba(255,255,255,.08)', fontSize: 13, outline: 'none', fontFamily: 'inherit', color: '#fff', textAlign: 'right' }}
+                  />
+                </label>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11, color: '#9FB0C8', fontWeight: 600 }}>
+                  DID مقصد
+                  <select
+                    value={s.testInDid || ((d.dids || [])[0] && (d.dids || [])[0].did) || ''}
+                    onChange={e => this.setState({ testInDid: e.target.value })}
+                    dir="ltr"
+                    style={{ border: '1px solid rgba(255,255,255,.25)', borderRadius: 10, padding: '9px 12px', background: 'rgba(255,255,255,.08)', fontSize: 13, outline: 'none', fontFamily: 'inherit', color: '#fff' }}
+                  >
+                    {(d.dids || []).map(x => <option key={x.did} value={x.did} style={{ color: '#0B2545' }}>{x.did}</option>)}
+                  </select>
+                </label>
+              </div>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: '#C7D6EA', cursor: 'pointer' }}>
+                <input type="checkbox" checked={!!s.testInHear} onChange={e => this.setState({ testInHear: e.target.checked })} />
+                اول داخلی من زنگ بخورد تا خودم مسیر IVR را بشنوم
+              </label>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  disabled={!!s.testInBusy}
+                  onClick={() => this.runSimulateInbound()}
+                  style={{ border: 'none', background: 'linear-gradient(135deg,#0E7C7B,#1D4E89)', color: '#fff', padding: '10px 16px', borderRadius: 12, cursor: s.testInBusy ? 'wait' : 'pointer', fontFamily: 'inherit', fontWeight: 700, fontSize: 13 }}
+                >
+                  {s.testInBusy ? 'در حال برقراری…' : 'برقراری تماس آزمایشی'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => this.saveTestInboundCid()}
+                  style={{ border: '1px solid rgba(255,255,255,.3)', background: 'transparent', color: '#fff', padding: '10px 14px', borderRadius: 12, cursor: 'pointer', fontFamily: 'inherit', fontSize: 13 }}
+                >
+                  ذخیره برای *88 روی داخلی من
+                </button>
+              </div>
+            </div>
+          ) : null}
 
           <div style={{ background: '#fff', border: '1px solid #E3E8EF', borderRadius: 16, padding: 18 }}>
             <div style={{ fontWeight: 800, marginBottom: 10 }}>قابلیت‌های فعال</div>
@@ -4492,7 +4588,12 @@ export default class App extends LiveApp {
   const rt=s.routes.find(r=>r.id===s.selRoute)||s.routes[0];
   const ur=(k,v)=>upd('routes',l=>l.map(x=>x.id===rt.id?{...x,[k]:v}:x));
   const SCL=['همه تماس‌ها (پیش‌فرض)','فقط CallerID','فقط DID','DID + CallerID'];
+  const deskCode='*88'+dg(s.testDid||'');
   const vr={testDid:s.testDid,testCid:s.testCid,setTestDid:e=>set({testDid:V(e)}),setTestCid:e=>set({testCid:V(e)}),steps,dests,sounds,recOpts,
+   deskCode,deskHint:dg(s.testDid)?'از داخلی: '+deskCode+' (CallerID ذخیره‌شده یا شماره داخلی)':'از داخلی *88 + DID',
+   canLive:CAN('vroute','edit')||CAN('calls','edit')||!!ME.tenantId,
+   liveBusy:!!s.testInBusy,hear:!!s.testInHear,togHear:()=>set({testInHear:!s.testInHear}),
+   runLive:()=>this.runSimulateInbound(true),
    langs:[{id:'fa',label:'فارسی'},{id:'en',label:'English'},{id:'ar',label:'العربية'}],
    rows:[...s.routes].sort((a,b)=>score(b)-score(a)||a.prio-b.prio).map(r=>({...r,didText:r.did||'هر شماره',cidText:r.cid||'هر تماس‌گیرنده',destLabel:dl(r.dest),typeLabel:SCL[score(r)],select:()=>set({selRoute:r.id}),...selS(rt&&rt.id===r.id),onT:tg(r.on),tog:()=>upd('routes',l=>l.map(x=>x.id===r.id?{...x,on:!x.on}:x)),op:r.on?1:.55})),
    add:()=>{const id='r'+Date.now();upd('routes',l=>[...l,{id,name:'مسیر جدید',did:'',cid:'',dest:'ivr:i1',prio:l.length+1,prefix:'',moh:'s2',rec:'dontcare',alert:'',lang:'fa',fax:false,on:true}]);set({selRoute:id});},

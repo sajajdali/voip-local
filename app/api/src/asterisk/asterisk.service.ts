@@ -123,7 +123,63 @@ export class AsteriskService extends EventEmitter implements OnModuleInit {
     });
   }
 
+  /**
+   * Simulate a real inbound call (same path as trunk / desk *88):
+   * - hearSip set → ring that phone, then drop it into from-trunk with CallerID = cid
+   * - otherwise → Local/<did>@from-trunk with Wait on the other half (agents see inbound; no desk needed)
+   */
+  simulateInbound(opts: { did: string; callerId: string; callerName?: string; hearSip?: string | null; timeoutMs?: number }) {
+    return this.ami.action(buildSimulateInboundAction(opts));
+  }
+
+  /** Remember a desk extension's preferred inbound-test CallerID (*88 reads AstDB cctestcid/<ext>). */
+  async setTestInboundCid(ext: string, callerId: string) {
+    const e = String(ext || '').replace(/\D/g, '');
+    const cid = String(callerId || '').replace(/\D/g, '');
+    if (!e) throw new Error('داخلی نامعتبر');
+    if (!cid) {
+      await this.ami.action({ Action: 'DBDel', Family: 'cctestcid', Key: e }).catch(() => null);
+      return { ok: true, cleared: true };
+    }
+    await this.ami.action({ Action: 'DBPut', Family: 'cctestcid', Key: e, Val: cid });
+    return { ok: true, cleared: false, ext: e, cid };
+  }
+
   hangupExt(opExt: string) {
     return this.ami.action({ Action: 'Hangup', Channel: `/^PJSIP\\/${opExt}-.*$/` }).catch(() => null);
   }
+}
+
+/** Pure AMI Originate payload for inbound simulation (unit-tested). */
+export function buildSimulateInboundAction(opts: {
+  did: string; callerId: string; callerName?: string; hearSip?: string | null; timeoutMs?: number;
+}): Record<string, string | string[]> {
+  const did = String(opts.did || '').replace(/\D/g, '');
+  const cid = String(opts.callerId || '').replace(/\D/g, '');
+  const name = String(opts.callerName || 'تست ورودی').replace(/"/g, '');
+  const callerId = `"${name}" <${cid || '0'}>`;
+  const timeout = String(opts.timeoutMs || 30000);
+  if (opts.hearSip) {
+    return {
+      Action: 'Originate',
+      Channel: `PJSIP/${opts.hearSip}`,
+      Context: 'from-trunk',
+      Exten: did,
+      Priority: '1',
+      Async: 'true',
+      Timeout: timeout,
+      CallerID: callerId,
+      Variable: ['__CC_SIM=1'],
+    };
+  }
+  return {
+    Action: 'Originate',
+    Channel: `Local/${did}@from-trunk`,
+    Application: 'Wait',
+    Data: '120',
+    Async: 'true',
+    Timeout: timeout,
+    CallerID: callerId,
+    Variable: ['__CC_SIM=1'],
+  };
 }
