@@ -37,6 +37,66 @@ const VOIP_KEYS = ['vmbox', 'survey', 'prefagent', 'oroutes', 'routes', 'tgroups
 const LIVE_FIELDS = { exts: ['st'], vqs: ['waiting', 'sla'], trunks: ['reg', 'used'] };
 const WORKFLOW_KEYS = ['follow', 'doneAt', 'notes'];
 
+/** Client-side filter/sort for the platform-admin tenant table (mirrors API helper semantics). */
+const DAY_MS = 86400e3;
+const tenantExpiryMs = (expiresAt, now = Date.now()) => {
+  if (!expiresAt) return null;
+  const t = new Date(expiresAt).getTime();
+  return Number.isNaN(t) ? null : t - now;
+};
+const tenantExpiryTone = (t, now = Date.now()) => {
+  if (t.expired || t.accessReason === 'expired') return 'expired';
+  const ms = tenantExpiryMs(t.expiresAt, now);
+  if (ms == null) return 'none';
+  if (ms < 0) return 'expired';
+  if (ms <= 7 * DAY_MS) return 'soon';
+  if (ms <= 30 * DAY_MS) return 'warn';
+  return 'ok';
+};
+const filterTenantRows = (rows, opts = {}, now = Date.now()) => {
+  const q = String(opts.q || '').trim().toLowerCase();
+  const expiredOnly = !!opts.expiredOnly;
+  const expiringDays = opts.expiringDays > 0 ? Math.floor(opts.expiringDays) : null;
+  const minCalls = opts.minCalls != null && opts.minCalls !== '' ? Number(opts.minCalls) : null;
+  const maxCalls = opts.maxCalls != null && opts.maxCalls !== '' ? Number(opts.maxCalls) : null;
+  const minAppt = opts.minAppointments != null && opts.minAppointments !== '' ? Number(opts.minAppointments) : null;
+  const maxAppt = opts.maxAppointments != null && opts.maxAppointments !== '' ? Number(opts.maxAppointments) : null;
+  let out = (rows || []).filter(t => {
+    if (q) {
+      const hay = `${t.name || ''} ${t.slug || ''} ${(t.dids || []).map(d => d.did).join(' ')}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    const ms = tenantExpiryMs(t.expiresAt, now);
+    const isExpired = !!t.expired || t.accessReason === 'expired' || (ms != null && ms < 0);
+    if (expiredOnly && !isExpired) return false;
+    if (expiringDays != null) {
+      if (isExpired || ms == null || ms > expiringDays * DAY_MS) return false;
+    }
+    const calls = Number(t.callCount) || 0;
+    const appts = Number(t.appointmentCount) || 0;
+    if (minCalls != null && !Number.isNaN(minCalls) && calls < minCalls) return false;
+    if (maxCalls != null && !Number.isNaN(maxCalls) && calls > maxCalls) return false;
+    if (minAppt != null && !Number.isNaN(minAppt) && appts < minAppt) return false;
+    if (maxAppt != null && !Number.isNaN(maxAppt) && appts > maxAppt) return false;
+    return true;
+  });
+  const sort = opts.sort || 'expiresAsc';
+  const expKey = t => {
+    const ms = tenantExpiryMs(t.expiresAt, now);
+    return ms == null ? Number.POSITIVE_INFINITY : ms;
+  };
+  out = [...out].sort((a, b) => {
+    if (sort === 'expiresDesc') return expKey(b) - expKey(a);
+    if (sort === 'callsDesc') return (Number(b.callCount) || 0) - (Number(a.callCount) || 0);
+    if (sort === 'callsAsc') return (Number(a.callCount) || 0) - (Number(b.callCount) || 0);
+    if (sort === 'appointmentsDesc') return (Number(b.appointmentCount) || 0) - (Number(a.appointmentCount) || 0);
+    if (sort === 'appointmentsAsc') return (Number(a.appointmentCount) || 0) - (Number(b.appointmentCount) || 0);
+    if (sort === 'nameAsc') return String(a.name || '').localeCompare(String(b.name || ''), 'fa');
+    return expKey(a) - expKey(b);
+  });
+  return out;
+};
+
 const strip = (k, v) => {
   const f = LIVE_FIELDS[k];
   if (!f || !Array.isArray(v)) return v;
@@ -592,7 +652,7 @@ class LiveApp extends React.Component {
             : 'خرید فضا و مشاهده DID'), (this.tenantInfo && this.tenantInfo.storage && this.tenantInfo.storage.pct >= 80) ? '#b42318' : null, G),
       ] },
       { title: 'نگهداری و چندمستأجری', sub: 'مستأجرها، کاربران و بکاپ', items: [
-        card('tenants', 'مستأجرها و DID (۳۱۹۸۵)', I.phone, 'ساخت مستأجر، تخصیص شماره‌های ۳۱۹۸۵۰۰۰ تا ۳۱۹۸۵۹۹۹، مقصد ورودی هر مستأجر', s.tenantsData ? s.tenantsData.tenants.length + ' مستأجر · ' + (s.tenantsData.pool?.free || 0).toLocaleString('fa-IR') + ' DID آزاد' : 'مدیریت چندمستأجری · کلیک کنید', null, G),
+        card('tenants', 'مستأجرها و DID (۳۱۹۸۵)', I.phone, 'جدول مستأجرها با فیلتر انقضا، تعداد تماس/نوبت، تخصیص DID و ورود به پنل', s.tenantsData ? s.tenantsData.tenants.length + ' مستأجر · ' + (s.tenantsData.pool?.free || 0).toLocaleString('fa-IR') + ' DID آزاد' : 'مدیریت چندمستأجری · کلیک کنید', null, G),
         card('storagePkgs', 'بسته‌های فضای ذخیره‌سازی (دیلر)', I.db, 'تعریف بسته‌های گیگابایتی و قیمت تومان برای فروش به مستأجرها؛ هر تعداد که بخواهید', s.storagePkgsData ? ((s.storagePkgsData.packages || []).length.toLocaleString('fa-IR') + ' بسته') : 'قیمت‌گذاری فضای ضبط و صوت', null, A),
         card('dids', 'فهرست کامل DID (۳۱۹۸۵)', I.phone, 'همه شماره‌های ۳۱۹۸۵۰۰۰ تا ۳۱۹۸۵۹۹۹ به‌ترتیب: آزاد یا تخصیص‌شده به مستأجر/کاربر', s.tenantsData?.pool ? (s.tenantsData.pool.assigned || 0).toLocaleString('fa-IR') + ' تخصیص · ' + (s.tenantsData.pool.free || 0).toLocaleString('fa-IR') + ' آزاد' : '۱۰۰۰ شماره · جستجو و فیلتر', null, G),
         card('users', 'کاربران و دسترسی‌ها', I.user, 'تعریف کاربر، نقش، دسترسی به هر بخش و غیرفعال یا حذف کردن کاربر', s.usersData ? s.usersData.users.length + ' کاربر' : 'مدیریت کاربران', null, B),
@@ -3908,6 +3968,19 @@ class LiveApp extends React.Component {
     if (!d) return <div style={{ padding: 40, fontFamily: 'IRANSansX, Tahoma, sans-serif', direction: 'rtl' }}>در حال بارگذاری…</div>;
     const inp = { padding: 9, borderRadius: 10, border: '1px solid #E3E8EF', fontFamily: 'inherit' };
     const tenants = d.tenants || [];
+    const expiryFilter = s.tnExpiryFilter || 'all';
+    const filtered = filterTenantRows(tenants, {
+      q: s.tnQ || '',
+      expiredOnly: expiryFilter === 'expired',
+      expiringDays: expiryFilter === '7' ? 7 : expiryFilter === '30' ? 30 : null,
+      minCalls: s.tnMinCalls,
+      minAppointments: s.tnMinAppt,
+      sort: s.tnSort || 'expiresAsc',
+    });
+    const expiredN = tenants.filter(t => tenantExpiryTone(t) === 'expired').length;
+    const soonN = tenants.filter(t => tenantExpiryTone(t) === 'soon').length;
+    const totalCalls = tenants.reduce((n, t) => n + (Number(t.callCount) || 0), 0);
+    const totalAppts = tenants.reduce((n, t) => n + (Number(t.appointmentCount) || 0), 0);
     const userCount = tenants.reduce((n, t) => n + ((t.users || []).length), 0);
     const didAssigned = tenants.reduce((n, t) => n + ((t.dids || []).length), 0);
     const freeDids = d.pool?.free ?? Math.max(0, (d.pool?.total || 1000) - didAssigned);
@@ -3916,7 +3989,7 @@ class LiveApp extends React.Component {
     const btnPrimary = { border: 'none', background: '#fff', color: '#0B2545', padding: '10px 16px', borderRadius: 12, cursor: 'pointer', fontFamily: 'inherit', fontWeight: 800 };
     return (
       <div style={{ minHeight: '100vh', background: 'radial-gradient(900px 420px at 100% -10%,rgba(43,179,163,.18),transparent 55%),radial-gradient(700px 380px at 0% 0%,rgba(29,78,137,.12),transparent 50%),#F3F6FA', padding: '20px 18px 48px', fontFamily: 'IRANSansX, Tahoma, sans-serif', direction: 'rtl', color: '#0B2545' }}>
-        <div style={{ maxWidth: 1040, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 18 }}>
+        <div style={{ maxWidth: 1240, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 18 }}>
           <button type="button" onClick={back} style={{ alignSelf: 'flex-start', border: '1px solid #E3E8EF', background: '#fff', borderRadius: 10, padding: '6px 12px', cursor: 'pointer', fontFamily: 'inherit', color: '#3A4A63' }}>← بازگشت به تنظیمات</button>
 
           <section style={{ position: 'relative', overflow: 'hidden', borderRadius: 24, background: 'linear-gradient(135deg,#0B2545 0%,#123A66 48%,#0D5C63 100%)', color: '#fff', padding: '28px 26px 24px', boxShadow: '0 24px 50px -34px rgba(11,37,69,.65)' }}>
@@ -3926,7 +3999,7 @@ class LiveApp extends React.Component {
                 <div style={{ fontSize: 12, fontWeight: 700, color: '#5FD0C2', letterSpacing: '.3px', marginBottom: 8 }}>Neuron · voip.s8n.ir</div>
                 <h1 style={{ margin: 0, fontSize: 28, fontFamily: "'Noto Kufi Arabic',sans-serif", fontWeight: 800, lineHeight: 1.45 }}>مدیریت مستأجرها</h1>
                 <p style={{ margin: '8px 0 0', fontSize: 13.5, color: '#C9D3E3', lineHeight: 1.8, maxWidth: 480 }}>
-                  تخصیص DID بازهٔ ۳۱۹۸۵، کاربران هر مستأجر، و ورود سریع به پنل آن‌ها — همه در یک صفحه.
+                  جدول کامل مستأجرها با فیلتر انقضا، تعداد تماس و نوبت، و مدیریت DID — همه در یک صفحه.
                 </p>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 18 }}>
                   <button type="button" onClick={() => this.setState({ tnForm: { ...blankForm(), defaultDest: (queues[0] && queues[0].id) || '' } })} style={btnPrimary}>مستأجر جدید</button>
@@ -3946,20 +4019,24 @@ class LiveApp extends React.Component {
                   <div style={{ fontSize: 11, color: '#9FE0D6', marginTop: 4 }}>از {fa(poolTotal)} شمارهٔ ۳۱۹۸۵</div>
                 </div>
                 <div style={{ background: 'rgba(255,255,255,.07)', border: '1px solid rgba(255,255,255,.12)', borderRadius: 14, padding: '12px 14px' }}>
-                  <div style={{ fontSize: 11, color: '#9FB0C8' }}>مستأجرها</div>
-                  <div style={{ fontSize: 20, fontWeight: 800, marginTop: 2 }}>{fa(tenants.length)}</div>
+                  <div style={{ fontSize: 11, color: '#9FB0C8' }}>منقضی / نزدیک</div>
+                  <div style={{ fontSize: 20, fontWeight: 800, marginTop: 2 }}>{fa(expiredN)} · {fa(soonN)}</div>
                 </div>
                 <div style={{ background: 'rgba(255,255,255,.07)', border: '1px solid rgba(255,255,255,.12)', borderRadius: 14, padding: '12px 14px' }}>
-                  <div style={{ fontSize: 11, color: '#9FB0C8' }}>DID تخصیص‌شده</div>
-                  <div style={{ fontSize: 20, fontWeight: 800, marginTop: 2 }}>{fa(didAssigned)}</div>
+                  <div style={{ fontSize: 11, color: '#9FB0C8' }}>تماس · نوبت</div>
+                  <div style={{ fontSize: 20, fontWeight: 800, marginTop: 2 }}>{fa(totalCalls)} · {fa(totalAppts)}</div>
                 </div>
               </div>
             </div>
           </section>
 
+
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
-            <h2 style={{ margin: 0, fontSize: 16, fontFamily: "'Noto Kufi Arabic',sans-serif", fontWeight: 800 }}>فهرست مستأجرها</h2>
-            <div style={{ fontSize: 12, color: '#5B6B82' }}>بازه <b dir="ltr">{d.pool?.min}…{d.pool?.max}</b></div>
+            <h2 style={{ margin: 0, fontSize: 16, fontFamily: "'Noto Kufi Arabic',sans-serif", fontWeight: 800 }}>جدول مستأجرها</h2>
+            <div style={{ fontSize: 12, color: '#5B6B82' }}>
+              نمایش {fa(filtered.length)} از {fa(tenants.length)}
+              {' · '}بازه <b dir="ltr">{d.pool?.min}…{d.pool?.max}</b>
+            </div>
           </div>
 
           {f && f.createdLogin && (
@@ -4082,148 +4159,207 @@ class LiveApp extends React.Component {
             </div>
           )}
 
-          {tenants.map(t => {
-            const st = statusBadge(t);
-            const exp = t.expiresAt ? new Date(t.expiresAt).toLocaleString('fa-IR') : '—';
-            const uN = (t.users || []).length;
-            const dN = (t.dids || []).length;
-            const ghostBtn = { border: '1px solid #E3E8EF', background: '#fff', padding: '7px 11px', borderRadius: 10, cursor: 'pointer', fontFamily: 'inherit', fontSize: 12, color: '#3A4A63' };
-            return (
-              <article key={t.id} style={{ background: '#fff', border: '1px solid ' + (t.accessOk === false ? '#f5c2c0' : '#E3E8EF'), borderRadius: 20, padding: 0, overflow: 'hidden', boxShadow: '0 10px 28px -24px rgba(11,37,69,.35)', display: 'flex', flexDirection: 'column' }}>
-                <div style={{ padding: '16px 18px 14px', display: 'flex', justifyContent: 'space-between', gap: 14, flexWrap: 'wrap', alignItems: 'flex-start', borderBottom: '1px solid #F0F3F7' }}>
-                  <div style={{ minWidth: 220, flex: '1 1 240px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                      <h3 style={{ margin: 0, fontSize: 18, fontFamily: "'Noto Kufi Arabic',sans-serif", fontWeight: 800 }}>{t.name}</h3>
-                      <span style={{ fontWeight: 500, color: '#7A889C', fontSize: 12 }} dir="ltr">/{t.slug}</span>
-                      <span style={{ background: st.bg, color: st.c, fontSize: 11, padding: '2px 9px', borderRadius: 999, fontWeight: 700 }}>{st.t}</span>
-                    </div>
-                    <div style={{ fontSize: 12.5, color: '#5B6B82', marginTop: 8, lineHeight: 1.75 }}>
-                      اشتراک <b>{t.planLabel || t.planPeriod}</b>
-                      {' · '}قیمت <b>{fa((t.priceToman || 0).toLocaleString('en-US'))} تومان</b>
-                      {' · '}انقضا <b>{exp}</b>
-                      {t.defaultDest ? <>{' · '}مقصد <b dir="ltr">{t.defaultDest}</b></> : null}
-                    </div>
-                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
-                      <span style={{ background: '#F3F6FA', border: '1px solid #E3E8EF', borderRadius: 10, padding: '5px 10px', fontSize: 12, fontWeight: 700 }}>افراد: {fa(uN)}</span>
-                      <span style={{ background: '#E3F2F1', border: '1px solid #C7E6E3', borderRadius: 10, padding: '5px 10px', fontSize: 12, fontWeight: 700, color: '#0A5C5B' }}>DID: {fa(dN)}</span>
-                    </div>
-                  </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'stretch', minWidth: 180 }}>
-                    <button type="button" onClick={() => this.enterTenant(t)} title="ورود به پنل این مستأجر با دسترسی مدیر سامانه" style={{ border: 'none', background: 'linear-gradient(135deg,#1D4E89,#0E7C7B)', color: '#fff', padding: '10px 14px', borderRadius: 12, cursor: 'pointer', fontFamily: 'inherit', fontWeight: 800, fontSize: 13 }}>ورود با این مستأجر</button>
-                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                      <button type="button" onClick={() => openEdit(t)} style={ghostBtn}>ویرایش</button>
-                      <button type="button" onClick={async () => {
-                        try {
-                          const r = await api('/tenants/' + t.id + '/pay/simulate', { success: true });
-                          this.toast(r.message || 'پرداخت موفق'); this.loadTenants();
-                        } catch (e) { this.toast(e.message); }
-                      }} style={{ ...ghostBtn, borderColor: '#9FCFCC', background: '#E3F2F1', color: '#0A5C5B' }}>پرداخت ✓</button>
-                      <button type="button" onClick={async () => {
-                        try { await api('/tenants/' + t.id + '/pay/simulate', { success: false }); this.toast('پرداخت ناموفق ثبت شد'); this.loadTenants(); }
-                        catch (e) { this.toast(e.message); }
-                      }} style={ghostBtn}>ناموفق</button>
-                      <button type="button" onClick={async () => { try { await api('/tenants/' + t.id, { active: !t.active }, 'PUT'); this.loadTenants(); } catch (e) { this.toast(e.message); } }} style={{ ...ghostBtn, background: t.active ? '#fff' : '#fdeceb' }}>{t.active ? 'غیرفعال' : 'فعال'}</button>
-                      <button type="button" onClick={async () => { if (!confirm('حذف مستأجر «' + t.name + '»؟')) return; try { await api('/tenants/' + t.id, null, 'DELETE'); this.toast('حذف شد'); this.loadTenants(); } catch (e) { this.toast(e.message); } }} style={{ ...ghostBtn, borderColor: '#f5c2c0', background: '#fdeceb', color: '#b42318' }}>حذف</button>
-                    </div>
-                  </div>
-                </div>
-                <div style={{ padding: '12px 18px', display: 'flex', flexWrap: 'wrap', gap: 6, background: '#FAFBFC', borderBottom: '1px solid #F0F3F7' }}>
-                  {featKeys.map(k => {
-                    const on = t.features ? t.features[k] !== false : true;
-                    return (
-                      <button key={k} type="button" onClick={() => toggleFeatLive(t, k)} title="کلیک برای روشن/خاموش" style={{ border: '1px solid ' + (on ? '#9FCFCC' : '#E3E8EF'), background: on ? '#E3F2F1' : '#fff', color: on ? '#0A5C5B' : '#7A889C', borderRadius: 999, padding: '4px 10px', fontSize: 11, cursor: 'pointer', fontFamily: 'inherit' }}>
-                        {labels[k]} {on ? '✓' : '✗'}
-                      </button>
-                    );
-                  })}
-                </div>
-                <div style={{ padding: '14px 18px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div style={{ background: '#F7F9FC', border: '1px solid #E3E8EF', borderRadius: 12, padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <div style={{ fontWeight: 800, fontSize: 13 }}>شماره‌های DID و کاربر</div>
-                  {(t.dids || []).length === 0 && <div style={{ fontSize: 12, color: '#7A889C' }}>هنوز شماره‌ای به این مستأجر تخصیص نشده.</div>}
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    {(t.dids || []).map(x => (
-                      <div key={x.did} style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', background: '#fff', border: '1px solid #E3E8EF', borderRadius: 10, padding: '8px 10px' }}>
-                        <span dir="ltr" style={{ fontWeight: 800, fontSize: 14, letterSpacing: 0.5 }}>{x.did}</span>
-                        <span style={{ fontSize: 12, color: x.username ? '#0A5C5B' : '#B54708', fontWeight: 700 }}>
-                          {x.username ? ('→ کاربر ' + x.username + (x.userName ? ' (' + x.userName + ')' : '')) : '→ بدون کاربر'}
-                        </span>
-                        <select
-                          value={x.userId || ''}
-                          onChange={async e => {
-                            const userId = e.target.value || null;
-                            try {
-                              const r = await api('/tenants/' + t.id + '/dids/' + x.did + '/user', { userId }, 'PUT');
-                              this.toast([r.message, r.userDidsLabel].filter(Boolean).join(' — '));
-                              this.loadTenants();
-                            } catch (err) { this.toast(err.message); }
-                          }}
-                          style={{ marginRight: 'auto', padding: '6px 8px', borderRadius: 8, border: '1px solid #E3E8EF', fontFamily: 'inherit', fontSize: 12, minWidth: 140 }}
-                        >
-                          <option value="">بدون کاربر</option>
-                          {(t.users || []).map(u => <option key={u.id} value={u.id}>{u.username}{u.active ? '' : ' (غیرفعال)'}</option>)}
-                        </select>
-                        <button type="button" title="آزاد کردن شماره" onClick={async () => {
-                          try { const r = await api('/tenants/' + t.id + '/dids/' + x.did, null, 'DELETE'); this.toast(r.message || 'آزاد شد'); this.loadTenants(); }
-                          catch (e) { this.toast(e.message); }
-                        }} style={{ border: '1px solid #f5c2c0', background: '#fdeceb', color: '#b42318', padding: '6px 10px', borderRadius: 8, cursor: 'pointer', fontFamily: 'inherit', fontSize: 12 }}>حذف</button>
-                      </div>
-                    ))}
-                  </div>
-                  {(t.users || []).length > 0 && (
-                    <div style={{ marginTop: 4, display: 'flex', flexDirection: 'column', gap: 4 }}>
-                      <div style={{ fontWeight: 700, fontSize: 12, color: '#3A4A63' }}>به‌تفکیک کاربر</div>
-                      {(t.users || []).map(u => (
-                        <div key={u.id} style={{ fontSize: 12, color: '#3A4A63', lineHeight: 1.7 }}>
-                          <b dir="ltr">{u.username}</b>{u.active ? '' : ' (غیرفعال)'}
-                          {' · '}
-                          {(u.dids && u.dids.length)
-                            ? <span dir="ltr">{u.dids.join(' · ')}</span>
-                            : <span style={{ color: '#7A889C' }}>بدون شماره</span>}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                  <span dir="ltr" style={{ fontWeight: 700 }}>31985</span>
-                  <input value={(s.tnDidSuffix && s.tnDidSuffix[t.id]) || ''} onChange={e => this.setState({ tnDidSuffix: { ...(s.tnDidSuffix || {}), [t.id]: e.target.value.replace(/\D/g, '').slice(0, 3) } })} placeholder="007" dir="ltr" maxLength={3} style={{ padding: 8, borderRadius: 10, width: 64, textAlign: 'left', border: '1px solid #E3E8EF', fontFamily: 'inherit' }} />
-                  <select
-                    value={(s.tnDidUser && s.tnDidUser[t.id]) || ''}
-                    onChange={e => this.setState({ tnDidUser: { ...(s.tnDidUser || {}), [t.id]: e.target.value } })}
-                    style={{ padding: 8, borderRadius: 10, border: '1px solid #E3E8EF', fontFamily: 'inherit', minWidth: 140 }}
-                  >
-                    <option value="">کاربر (اختیاری)</option>
-                    {(t.users || []).map(u => <option key={u.id} value={u.id}>{u.username}</option>)}
-                  </select>
-                  <button type="button" onClick={async () => {
-                    const suf = (s.tnDidSuffix && s.tnDidSuffix[t.id]) || '';
-                    const userId = (s.tnDidUser && s.tnDidUser[t.id]) || '';
-                    try {
-                      const r = await api('/tenants/' + t.id + '/dids', { didSuffix: suf, userId: userId || undefined });
-                      this.toast([r.message, r.userDidsLabel].filter(Boolean).join(' — '));
-                      this.setState({ tnDidSuffix: { ...(s.tnDidSuffix || {}), [t.id]: '' } });
-                      this.loadTenants();
-                    } catch (e) { this.toast(e.message); }
-                  }} style={{ border: 'none', background: '#0A5C5B', color: '#fff', padding: '8px 12px', borderRadius: 10, cursor: 'pointer', fontFamily: 'inherit', fontWeight: 700 }}>تخصیص DID</button>
-                  <span style={{ fontSize: 11, color: '#7A889C' }}>آزاد: {(d.freeSample || []).slice(0, 5).join(' · ') || '—'}</span>
-                </div>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', borderTop: '1px dashed #E3E8EF', paddingTop: 10 }}>
-                  <input value={(s.tnUser && s.tnUser[t.id] && s.tnUser[t.id].username) || ''} onChange={e => this.setState({ tnUser: { ...(s.tnUser || {}), [t.id]: { ...(s.tnUser && s.tnUser[t.id] || {}), username: e.target.value } } })} placeholder="کاربر جدید" dir="ltr" style={{ padding: 8, borderRadius: 10, width: 120, textAlign: 'left', border: '1px solid #E3E8EF', fontFamily: 'inherit' }} />
-                  <input type="password" value={(s.tnUser && s.tnUser[t.id] && s.tnUser[t.id].password) || ''} onChange={e => this.setState({ tnUser: { ...(s.tnUser || {}), [t.id]: { ...(s.tnUser && s.tnUser[t.id] || {}), password: e.target.value } } })} placeholder="رمز" style={{ padding: 8, borderRadius: 10, width: 120, border: '1px solid #E3E8EF', fontFamily: 'inherit' }} />
-                  <button type="button" onClick={async () => {
-                    const u = (s.tnUser && s.tnUser[t.id]) || {};
-                    try {
-                      await api('/tenants/' + t.id + '/users', { username: u.username, password: u.password, name: t.name, role: 'admin' });
-                      this.toast('کاربر مستأجر ساخته شد'); this.setState({ tnUser: { ...(s.tnUser || {}), [t.id]: {} } }); this.loadTenants();
-                    } catch (e) { this.toast(e.message); }
-                  }} style={{ border: 'none', background: '#1D4E89', color: '#fff', padding: '8px 12px', borderRadius: 10, cursor: 'pointer', fontFamily: 'inherit' }}>افزودن کاربر</button>
-                </div>
-                </div>
-              </article>
-            );
-          })}
-          {!tenants.length && <div style={{ color: '#5B6B82', padding: 20, background: '#fff', borderRadius: 16, border: '1px dashed #E3E8EF' }}>هنوز مستأجری ساخته نشده. با فرم بالا بسازید؛ شماره به شکل ۳۱۹۸۵ + سه رقم است.</div>}
+
+          <div style={{ background: '#fff', border: '1px solid #E3E8EF', borderRadius: 16, padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <input
+                value={s.tnQ || ''}
+                onChange={e => this.setState({ tnQ: e.target.value })}
+                placeholder="جستجوی نام، شناسه یا DID"
+                style={{ flex: '1 1 200px', minWidth: 180, padding: 10, borderRadius: 10, border: '1px solid #E3E8EF', fontFamily: 'inherit' }}
+              />
+              <select value={s.tnSort || 'expiresAsc'} onChange={e => this.setState({ tnSort: e.target.value })} style={{ padding: 10, borderRadius: 10, border: '1px solid #E3E8EF', fontFamily: 'inherit' }}>
+                <option value="expiresAsc">انقضا · نزدیک‌ترین</option>
+                <option value="expiresDesc">انقضا · دورترین</option>
+                <option value="callsDesc">تماس · بیشترین</option>
+                <option value="callsAsc">تماس · کمترین</option>
+                <option value="appointmentsDesc">نوبت · بیشترین</option>
+                <option value="appointmentsAsc">نوبت · کمترین</option>
+                <option value="nameAsc">نام</option>
+              </select>
+              <input value={s.tnMinCalls ?? ''} onChange={e => this.setState({ tnMinCalls: e.target.value.replace(/\D/g, '') })} placeholder="حداقل تماس" dir="ltr" style={{ width: 96, padding: 10, borderRadius: 10, border: '1px solid #E3E8EF', fontFamily: 'inherit', textAlign: 'left' }} />
+              <input value={s.tnMinAppt ?? ''} onChange={e => this.setState({ tnMinAppt: e.target.value.replace(/\D/g, '') })} placeholder="حداقل نوبت" dir="ltr" style={{ width: 96, padding: 10, borderRadius: 10, border: '1px solid #E3E8EF', fontFamily: 'inherit', textAlign: 'left' }} />
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              {[
+                { id: 'all', label: 'لیست کامل' },
+                { id: 'expired', label: 'منقضی‌شده‌ها' },
+                { id: '7', label: 'انقضا ≤ ۷ روز' },
+                { id: '30', label: 'انقضا ≤ ۳۰ روز' },
+              ].map(x => {
+                const cur = s.tnExpiryFilter || 'all';
+                const on = cur === x.id;
+                return (
+                  <button key={x.id} type="button" onClick={() => this.setState({ tnExpiryFilter: x.id })} style={{ border: '1px solid ' + (on ? '#0A5C5B' : '#E3E8EF'), background: on ? '#E3F2F1' : '#fff', color: on ? '#0A5C5B' : '#3A4A63', padding: '8px 12px', borderRadius: 10, cursor: 'pointer', fontFamily: 'inherit', fontWeight: on ? 700 : 500 }}>{x.label}</button>
+                );
+              })}
+              <button type="button" onClick={() => this.setState({ tnQ: '', tnExpiryFilter: 'all', tnSort: 'expiresAsc', tnMinCalls: '', tnMinAppt: '' })} style={{ border: '1px solid #E3E8EF', background: '#F7F9FC', padding: '8px 12px', borderRadius: 10, cursor: 'pointer', fontFamily: 'inherit', color: '#5B6B82' }}>پاک کردن فیلتر</button>
+            </div>
+          </div>
+
+          <div style={{ background: '#fff', border: '1px solid #E3E8EF', borderRadius: 16, overflow: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 920, fontSize: 13 }}>
+              <thead>
+                <tr style={{ background: '#F7F9FC', color: '#5B6B82', fontSize: 12, textAlign: 'right' }}>
+                  <th style={{ padding: '10px 12px', fontWeight: 700, whiteSpace: 'nowrap' }}>مستأجر</th>
+                  <th style={{ padding: '10px 12px', fontWeight: 700, whiteSpace: 'nowrap' }}>وضعیت</th>
+                  <th style={{ padding: '10px 12px', fontWeight: 700, whiteSpace: 'nowrap' }}>انقضا</th>
+                  <th style={{ padding: '10px 12px', fontWeight: 700, whiteSpace: 'nowrap' }}>تماس</th>
+                  <th style={{ padding: '10px 12px', fontWeight: 700, whiteSpace: 'nowrap' }}>نوبت</th>
+                  <th style={{ padding: '10px 12px', fontWeight: 700, whiteSpace: 'nowrap' }}>فضا</th>
+                  <th style={{ padding: '10px 12px', fontWeight: 700, whiteSpace: 'nowrap' }}>DID / کاربر</th>
+                  <th style={{ padding: '10px 12px', fontWeight: 700, whiteSpace: 'nowrap' }}>آخرین فعالیت</th>
+                  <th style={{ padding: '10px 12px', fontWeight: 700, whiteSpace: 'nowrap' }}>عملیات</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map(t => {
+                  const st = statusBadge(t);
+                  const tone = tenantExpiryTone(t);
+                  const expColor = tone === 'expired' ? '#b42318' : tone === 'soon' ? '#b54708' : tone === 'warn' ? '#9a6700' : '#3A4A63';
+                  const expBg = tone === 'expired' ? '#fdeceb' : tone === 'soon' ? '#fff4e5' : tone === 'warn' ? '#fffaeb' : 'transparent';
+                  const exp = t.expiresAt ? new Date(t.expiresAt).toLocaleString('fa-IR') : '—';
+                  const last = t.lastActivityAt ? new Date(t.lastActivityAt).toLocaleString('fa-IR') : '—';
+                  const uN = (t.users || []).length;
+                  const dN = (t.dids || []).length;
+                  const expanded = s.tnExpanded === t.id;
+                  const ghostBtn = { border: '1px solid #E3E8EF', background: '#fff', padding: '6px 10px', borderRadius: 8, cursor: 'pointer', fontFamily: 'inherit', fontSize: 12, color: '#3A4A63' };
+                  const quotaGb = ((t.storageQuotaMb || 0) / 1024);
+                  const quotaLabel = quotaGb >= 1 ? (Math.round(quotaGb * 10) / 10).toLocaleString('fa-IR') + ' GB' : fa(t.storageQuotaMb || 0) + ' MB';
+                  return (
+                    <React.Fragment key={t.id}>
+                      <tr style={{ borderTop: '1px solid #F0F3F7', background: expanded ? '#FAFBFC' : (tone === 'expired' ? '#FFF8F7' : '#fff') }}>
+                        <td style={{ padding: '12px', verticalAlign: 'top' }}>
+                          <div style={{ fontWeight: 800, fontFamily: "'Noto Kufi Arabic',sans-serif" }}>{t.name}</div>
+                          <div style={{ fontSize: 11, color: '#7A889C' }} dir="ltr">/{t.slug}</div>
+                          <div style={{ fontSize: 11, color: '#5B6B82', marginTop: 4 }}>{t.planLabel || t.planPeriod} · {fa((t.priceToman || 0).toLocaleString('en-US'))} ت</div>
+                        </td>
+                        <td style={{ padding: '12px', verticalAlign: 'top' }}>
+                          <span style={{ background: st.bg, color: st.c, fontSize: 11, padding: '3px 9px', borderRadius: 999, fontWeight: 700 }}>{st.t}</span>
+                        </td>
+                        <td style={{ padding: '12px', verticalAlign: 'top' }}>
+                          <span style={{ background: expBg, color: expColor, fontWeight: 700, padding: '3px 8px', borderRadius: 8, display: 'inline-block' }}>{exp}</span>
+                        </td>
+                        <td style={{ padding: '12px', verticalAlign: 'top', fontWeight: 800 }}>{fa(t.callCount || 0)}</td>
+                        <td style={{ padding: '12px', verticalAlign: 'top' }}>
+                          <div style={{ fontWeight: 800 }}>{fa(t.appointmentCount || 0)}</div>
+                          <div style={{ fontSize: 10, color: '#7A889C' }}>خط نوبت: {fa(t.bookingLineCount || 0)}</div>
+                        </td>
+                        <td style={{ padding: '12px', verticalAlign: 'top', fontWeight: 700 }}>{quotaLabel}</td>
+                        <td style={{ padding: '12px', verticalAlign: 'top' }}>{fa(dN)} / {fa(uN)}</td>
+                        <td style={{ padding: '12px', verticalAlign: 'top', fontSize: 12, color: '#5B6B82' }}>{last}</td>
+                        <td style={{ padding: '12px', verticalAlign: 'top' }}>
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                            <button type="button" onClick={() => this.setState({ tnExpanded: expanded ? null : t.id })} style={ghostBtn}>{expanded ? 'بستن' : 'جزئیات'}</button>
+                            <button type="button" onClick={() => this.enterTenant(t)} style={{ ...ghostBtn, border: 'none', background: 'linear-gradient(135deg,#1D4E89,#0E7C7B)', color: '#fff', fontWeight: 700 }}>ورود</button>
+                            <button type="button" onClick={() => openEdit(t)} style={ghostBtn}>ویرایش</button>
+                          </div>
+                        </td>
+                      </tr>
+                      {expanded && (
+                        <tr>
+                          <td colSpan={9} style={{ padding: 0, background: '#FAFBFC', borderTop: '1px solid #E3E8EF' }}>
+                            <div style={{ padding: '14px 16px 18px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+                              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                                <button type="button" onClick={async () => {
+                                  try {
+                                    const r = await api('/tenants/' + t.id + '/pay/simulate', { success: true });
+                                    this.toast(r.message || 'پرداخت موفق'); this.loadTenants();
+                                  } catch (e) { this.toast(e.message); }
+                                }} style={{ ...ghostBtn, borderColor: '#9FCFCC', background: '#E3F2F1', color: '#0A5C5B' }}>پرداخت ✓</button>
+                                <button type="button" onClick={async () => {
+                                  try { await api('/tenants/' + t.id + '/pay/simulate', { success: false }); this.toast('پرداخت ناموفق ثبت شد'); this.loadTenants(); }
+                                  catch (e) { this.toast(e.message); }
+                                }} style={ghostBtn}>ناموفق</button>
+                                <button type="button" onClick={async () => { try { await api('/tenants/' + t.id, { active: !t.active }, 'PUT'); this.loadTenants(); } catch (e) { this.toast(e.message); } }} style={{ ...ghostBtn, background: t.active ? '#fff' : '#fdeceb' }}>{t.active ? 'غیرفعال' : 'فعال'}</button>
+                                <button type="button" onClick={async () => { if (!confirm('حذف مستأجر «' + t.name + '»؟')) return; try { await api('/tenants/' + t.id, null, 'DELETE'); this.toast('حذف شد'); this.loadTenants(); } catch (e) { this.toast(e.message); } }} style={{ ...ghostBtn, borderColor: '#f5c2c0', background: '#fdeceb', color: '#b42318' }}>حذف</button>
+                              </div>
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                                {featKeys.map(k => {
+                                  const on = t.features ? t.features[k] !== false : true;
+                                  return (
+                                    <button key={k} type="button" onClick={() => toggleFeatLive(t, k)} title="کلیک برای روشن/خاموش" style={{ border: '1px solid ' + (on ? '#9FCFCC' : '#E3E8EF'), background: on ? '#E3F2F1' : '#fff', color: on ? '#0A5C5B' : '#7A889C', borderRadius: 999, padding: '4px 10px', fontSize: 11, cursor: 'pointer', fontFamily: 'inherit' }}>
+                                      {labels[k]} {on ? '✓' : '✗'}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                              <div style={{ background: '#fff', border: '1px solid #E3E8EF', borderRadius: 12, padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                <div style={{ fontWeight: 800, fontSize: 13 }}>شماره‌های DID و کاربر</div>
+                                {(t.dids || []).length === 0 && <div style={{ fontSize: 12, color: '#7A889C' }}>هنوز شماره‌ای به این مستأجر تخصیص نشده.</div>}
+                                {(t.dids || []).map(x => (
+                                  <div key={x.did} style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', background: '#F7F9FC', border: '1px solid #E3E8EF', borderRadius: 10, padding: '8px 10px' }}>
+                                    <span dir="ltr" style={{ fontWeight: 800, fontSize: 14, letterSpacing: 0.5 }}>{x.did}</span>
+                                    <span style={{ fontSize: 12, color: x.username ? '#0A5C5B' : '#B54708', fontWeight: 700 }}>
+                                      {x.username ? ('→ کاربر ' + x.username + (x.userName ? ' (' + x.userName + ')' : '')) : '→ بدون کاربر'}
+                                    </span>
+                                    <select
+                                      value={x.userId || ''}
+                                      onChange={async e => {
+                                        const userId = e.target.value || null;
+                                        try {
+                                          const r = await api('/tenants/' + t.id + '/dids/' + x.did + '/user', { userId }, 'PUT');
+                                          this.toast([r.message, r.userDidsLabel].filter(Boolean).join(' — '));
+                                          this.loadTenants();
+                                        } catch (err) { this.toast(err.message); }
+                                      }}
+                                      style={{ marginRight: 'auto', padding: '6px 8px', borderRadius: 8, border: '1px solid #E3E8EF', fontFamily: 'inherit', fontSize: 12, minWidth: 140 }}
+                                    >
+                                      <option value="">بدون کاربر</option>
+                                      {(t.users || []).map(u => <option key={u.id} value={u.id}>{u.username}{u.active ? '' : ' (غیرفعال)'}</option>)}
+                                    </select>
+                                    <button type="button" title="آزاد کردن شماره" onClick={async () => {
+                                      try { const r = await api('/tenants/' + t.id + '/dids/' + x.did, null, 'DELETE'); this.toast(r.message || 'آزاد شد'); this.loadTenants(); }
+                                      catch (e) { this.toast(e.message); }
+                                    }} style={{ border: '1px solid #f5c2c0', background: '#fdeceb', color: '#b42318', padding: '6px 10px', borderRadius: 8, cursor: 'pointer', fontFamily: 'inherit', fontSize: 12 }}>حذف</button>
+                                  </div>
+                                ))}
+                                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 4 }}>
+                                  <span dir="ltr" style={{ fontWeight: 700 }}>31985</span>
+                                  <input value={(s.tnDidSuffix && s.tnDidSuffix[t.id]) || ''} onChange={e => this.setState({ tnDidSuffix: { ...(s.tnDidSuffix || {}), [t.id]: e.target.value.replace(/\D/g, '').slice(0, 3) } })} placeholder="007" dir="ltr" maxLength={3} style={{ padding: 8, borderRadius: 10, width: 64, textAlign: 'left', border: '1px solid #E3E8EF', fontFamily: 'inherit' }} />
+                                  <select
+                                    value={(s.tnDidUser && s.tnDidUser[t.id]) || ''}
+                                    onChange={e => this.setState({ tnDidUser: { ...(s.tnDidUser || {}), [t.id]: e.target.value } })}
+                                    style={{ padding: 8, borderRadius: 10, border: '1px solid #E3E8EF', fontFamily: 'inherit', minWidth: 140 }}
+                                  >
+                                    <option value="">کاربر (اختیاری)</option>
+                                    {(t.users || []).map(u => <option key={u.id} value={u.id}>{u.username}</option>)}
+                                  </select>
+                                  <button type="button" onClick={async () => {
+                                    const suf = (s.tnDidSuffix && s.tnDidSuffix[t.id]) || '';
+                                    const userId = (s.tnDidUser && s.tnDidUser[t.id]) || '';
+                                    try {
+                                      const r = await api('/tenants/' + t.id + '/dids', { didSuffix: suf, userId: userId || undefined });
+                                      this.toast([r.message, r.userDidsLabel].filter(Boolean).join(' — '));
+                                      this.setState({ tnDidSuffix: { ...(s.tnDidSuffix || {}), [t.id]: '' } });
+                                      this.loadTenants();
+                                    } catch (e) { this.toast(e.message); }
+                                  }} style={{ border: 'none', background: '#0A5C5B', color: '#fff', padding: '8px 12px', borderRadius: 10, cursor: 'pointer', fontFamily: 'inherit', fontWeight: 700 }}>تخصیص DID</button>
+                                  <span style={{ fontSize: 11, color: '#7A889C' }}>آزاد: {(d.freeSample || []).slice(0, 5).join(' · ') || '—'}</span>
+                                </div>
+                                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', borderTop: '1px dashed #E3E8EF', paddingTop: 10 }}>
+                                  <input value={(s.tnUser && s.tnUser[t.id] && s.tnUser[t.id].username) || ''} onChange={e => this.setState({ tnUser: { ...(s.tnUser || {}), [t.id]: { ...(s.tnUser && s.tnUser[t.id] || {}), username: e.target.value } } })} placeholder="کاربر جدید" dir="ltr" style={{ padding: 8, borderRadius: 10, width: 120, textAlign: 'left', border: '1px solid #E3E8EF', fontFamily: 'inherit' }} />
+                                  <input type="password" value={(s.tnUser && s.tnUser[t.id] && s.tnUser[t.id].password) || ''} onChange={e => this.setState({ tnUser: { ...(s.tnUser || {}), [t.id]: { ...(s.tnUser && s.tnUser[t.id] || {}), password: e.target.value } } })} placeholder="رمز" style={{ padding: 8, borderRadius: 10, width: 120, border: '1px solid #E3E8EF', fontFamily: 'inherit' }} />
+                                  <button type="button" onClick={async () => {
+                                    const u = (s.tnUser && s.tnUser[t.id]) || {};
+                                    try {
+                                      await api('/tenants/' + t.id + '/users', { username: u.username, password: u.password, name: t.name, role: 'admin' });
+                                      this.toast('کاربر مستأجر ساخته شد'); this.setState({ tnUser: { ...(s.tnUser || {}), [t.id]: {} } }); this.loadTenants();
+                                    } catch (e) { this.toast(e.message); }
+                                  }} style={{ border: 'none', background: '#1D4E89', color: '#fff', padding: '8px 12px', borderRadius: 10, cursor: 'pointer', fontFamily: 'inherit' }}>افزودن کاربر</button>
+                                </div>
+                              </div>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+            {!filtered.length && <div style={{ color: '#5B6B82', padding: 20 }}>هیچ مستأجری با این فیلتر نیست. فیلتر را پاک کنید یا مستأجر جدید بسازید.</div>}
+          </div>
         </div>
       </div>
     );
