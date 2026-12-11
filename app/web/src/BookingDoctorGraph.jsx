@@ -78,9 +78,10 @@ function TestBtn({ onClick, busy }) {
   );
 }
 
-function DocChip({ d, sections, offices, active, onClick, onTest, testResult }) {
+function DocChip({ d, sections, offices, physicians, active, onClick, onTest, testResult }) {
   const sec = (sections || []).find((s) => s.id === d.sectionId);
   const off = (offices || []).find((o) => o.id === d.officeId);
+  const phy = (physicians || []).find((p) => p.id === d.doctorId);
   return (
     <div
       style={{
@@ -101,8 +102,8 @@ function DocChip({ d, sections, offices, active, onClick, onTest, testResult }) 
         }}
       >
         <span style={{ fontSize: 13, fontWeight: 800, color: C.navy }}>{d.name}</span>
-        <span style={{ fontSize: 11, color: C.mute }}>{sec?.label || '—'} · {off?.label || '—'}</span>
-        <span style={{ fontSize: 11, fontWeight: 700, color: C.tealDeep }}>پزشک {fa(d.doctorId)} · بخش {fa(sec?.apiId || '—')} · مطب {fa(off?.apiId || '—')}</span>
+        <span style={{ fontSize: 11, color: C.mute }}>{sec?.label || '—'} · {off?.label || '—'} · {phy?.label || '—'}</span>
+        <span style={{ fontSize: 11, fontWeight: 700, color: C.tealDeep }}>پزشک {fa(phy?.apiId || '—')} · بخش {fa(sec?.apiId || '—')} · مطب {fa(off?.apiId || '—')}</span>
       </button>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         <TestBtn busy={testResult?.busy} onClick={() => onTest?.(d.id)} />
@@ -116,7 +117,7 @@ function DocChip({ d, sections, offices, active, onClick, onTest, testResult }) 
  * Usable tree flow: IVR → key badge → next IVR or doctor.
  * Nested under each option — no crossing edges, spaced, editable destinations.
  */
-function GraphCanvas({ sections, offices, doctors, ivrs, rootIvrId, sel, onSelect, onSetOptDest, onAddOpt, onDelOpt, onTestDoctor, testResults }) {
+function GraphCanvas({ sections, offices, physicians, doctors, ivrs, rootIvrId, sel, onSelect, onSetOptDest, onAddOpt, onDelOpt, onTestDoctor, testResults }) {
   const ivrBy = useMemo(() => Object.fromEntries((ivrs || []).map((i) => [i.id, i])), [ivrs]);
   const docBy = useMemo(() => Object.fromEntries((doctors || []).map((d) => [d.id, d])), [doctors]);
 
@@ -252,6 +253,7 @@ function GraphCanvas({ sections, offices, doctors, ivrs, rootIvrId, sel, onSelec
                               d={destDoc}
                               sections={sections}
                               offices={offices}
+                              physicians={physicians}
                               active={sel?.kind === 'doc' && sel?.id === destDoc.id}
                               onClick={(e) => { e.stopPropagation(); onSelect?.({ kind: 'doc', id: destDoc.id }); }}
                               onTest={onTestDoctor}
@@ -335,6 +337,7 @@ function GraphCanvas({ sections, offices, doctors, ivrs, rootIvrId, sel, onSelec
               d={d}
               sections={sections}
               offices={offices}
+              physicians={physicians}
               active={sel?.kind === 'doc' && sel?.id === d.id}
               onClick={() => onSelect?.({ kind: 'doc', id: d.id })}
               onTest={onTestDoctor}
@@ -353,6 +356,7 @@ function GraphCanvas({ sections, offices, doctors, ivrs, rootIvrId, sel, onSelec
 export default function BookingDoctorGraph({ value, onChange, onTest }) {
   const sections = value?.sections || [];
   const offices = value?.offices || [];
+  const physicians = value?.physicians || [];
   const doctors = value?.doctors || [];
   const ivrs = value?.bookingIvrs || [];
   const rootIvrId = value?.rootIvrId || '';
@@ -360,7 +364,7 @@ export default function BookingDoctorGraph({ value, onChange, onTest }) {
   const [tab, setTab] = useState('dests');
   const [tests, setTests] = useState({});
 
-  const patch = (p) => onChange?.({ sections, offices, doctors, bookingIvrs: ivrs, rootIvrId, ...p });
+  const patch = (p) => onChange?.({ sections, offices, physicians, doctors, bookingIvrs: ivrs, rootIvrId, ...p });
 
   const runTest = async (scope, id) => {
     const key = scope + ':' + id;
@@ -385,12 +389,19 @@ export default function BookingDoctorGraph({ value, onChange, onTest }) {
     setSel({ kind: 'off', id });
     setTab('offices');
   };
+  const addPhysician = () => {
+    const id = nid('phy_');
+    patch({ physicians: [...physicians, { id, label: physicians.length ? 'پزشک جدید' : 'دکتر زمانی', apiId: String(physicians.length ? physicians.length + 1 : 6) }] });
+    setSel({ kind: 'phy', id });
+    setTab('physicians');
+  };
   const addDoctor = () => {
     if (!sections.length) { addSection(); return; }
     if (!offices.length) { addOffice(); return; }
+    if (!physicians.length) { addPhysician(); return; }
     const id = nid('doc_');
     patch({
-      doctors: [...doctors, { id, name: 'مقصد نوبت جدید', sectionId: sections[0].id, officeId: offices[0].id, doctorId: String(doctors.length + 1) }],
+      doctors: [...doctors, { id, name: 'مقصد نوبت جدید', sectionId: sections[0].id, officeId: offices[0].id, doctorId: physicians[0].id }],
     });
     setSel({ kind: 'doc', id });
     setTab('dests');
@@ -413,6 +424,11 @@ export default function BookingDoctorGraph({ value, onChange, onTest }) {
     offices: offices.filter((x) => x.id !== id),
     doctors: doctors.filter((d) => d.officeId !== id),
   });
+  const updPhy = (id, o) => patch({ physicians: physicians.map((x) => (x.id === id ? { ...x, ...o } : x)) });
+  const delPhy = (id) => patch({
+    physicians: physicians.filter((x) => x.id !== id),
+    doctors: doctors.filter((d) => d.doctorId !== id),
+  });
   const updDoc = (id, o) => patch({ doctors: doctors.map((d) => (d.id === id ? { ...d, ...o } : d)) });
   const delDoc = (id) => patch({
     doctors: doctors.filter((d) => d.id !== id),
@@ -431,6 +447,7 @@ export default function BookingDoctorGraph({ value, onChange, onTest }) {
     { id: 'dests', label: `مقاصد نوبت‌دهی (${fa(doctors.length)})` },
     { id: 'sections', label: `بخش‌ها (${fa(sections.length)})` },
     { id: 'offices', label: `مطب‌ها (${fa(offices.length)})` },
+    { id: 'physicians', label: `پزشک‌ها (${fa(physicians.length)})` },
     { id: 'graph', label: 'درخت کمکی (اختیاری)' },
     { id: 'ivrs', label: `IVR تودرتو (${fa(ivrs.length)})` },
   ];
@@ -439,11 +456,12 @@ export default function BookingDoctorGraph({ value, onChange, onTest }) {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }} dir="rtl">
       <Card
         title="مقاصد نوبت‌دهی (مثل custom destination)"
-        sub="هر مقصد یک برچسب دارد و به سه شناسه API وصل است (پزشک / مطب / بخش). در منوی IVR اصلی، کلید را روی «اتصال به نوبت‌دهی: …» بگذارید — همان قرارداد Issabel: custom_destination → AGI. پیکربندی فقط برای این مستأجر است."
+        sub="بخش، مطب و پزشک را مثل کاتالوگ با کد API تعریف کنید؛ هر مقصد نوبت از همان‌ها انتخاب می‌شود. در IVR کلید را روی «اتصال به نوبت‌دهی: …» بگذارید. فقط برای این مستأجر."
         right={(
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button type="button" onClick={addSection} style={btnGhost}>＋ بخش</button>
             <button type="button" onClick={addOffice} style={btnGhost}>＋ مطب</button>
+            <button type="button" onClick={addPhysician} style={btnGhost}>＋ پزشک</button>
             <button type="button" onClick={addDoctor} style={btnTeal}>＋ مقصد نوبت</button>
           </div>
         )}
@@ -475,6 +493,7 @@ export default function BookingDoctorGraph({ value, onChange, onTest }) {
           <GraphCanvas
             sections={sections}
             offices={offices}
+            physicians={physicians}
             doctors={doctors}
             ivrs={ivrs}
             rootIvrId={rootIvrId}
@@ -533,7 +552,7 @@ export default function BookingDoctorGraph({ value, onChange, onTest }) {
 
         {tab === 'offices' ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {!offices.length ? <div style={{ fontSize: 12, color: C.mute }}>مثال: برچسب «مطب اصلی»، کد API مطب = ۱ — سپس پزشک را به این مطب وصل کنید</div> : null}
+            {!offices.length ? <div style={{ fontSize: 12, color: C.mute }}>مثال: برچسب «مطب اصلی»، کد API مطب = ۱</div> : null}
             {offices.map((o) => {
               const tr = tests['office:' + o.id];
               return (
@@ -555,20 +574,38 @@ export default function BookingDoctorGraph({ value, onChange, onTest }) {
           </div>
         ) : null}
 
+        {tab === 'physicians' ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {!physicians.length ? <div style={{ fontSize: 12, color: C.mute }}>مثال: برچسب «دکتر زمانی»، کد API پزشک = ۶ — سپس در مقصد نوبت از لیست انتخاب کنید</div> : null}
+            {physicians.map((p) => (
+              <div key={p.id} style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr auto', gap: 10, alignItems: 'end', border: `1px solid ${C.line}`, borderRadius: 14, padding: 12, background: sel?.id === p.id ? C.tealSoft : '#fff' }}>
+                <label style={labelSt}>برچسب پزشک
+                  <input style={field} value={p.label} onChange={(e) => updPhy(p.id, { label: e.target.value })} placeholder="دکتر زمانی" />
+                </label>
+                <label style={labelSt}>کد پزشک برای API (doctor_id)
+                  <input style={{ ...field, direction: 'ltr', textAlign: 'left' }} value={p.apiId} onChange={(e) => updPhy(p.id, { apiId: e.target.value })} placeholder="6" />
+                </label>
+                <button type="button" onClick={() => delPhy(p.id)} style={btnDanger}>حذف</button>
+              </div>
+            ))}
+          </div>
+        ) : null}
+
         {tab === 'dests' ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div style={{ fontSize: 12, color: C.mute, lineHeight: 1.7, background: C.blueSoft, border: '1px solid #C9D8EF', borderRadius: 12, padding: '10px 12px' }}>
               بعد از ذخیره، در <b>تنظیمات → IVR</b> برای کلید موردنظر (مثلاً ۲) مقصد را بگذارید روی
               {' '}<b>اتصال به نوبت‌دهی: …</b>. تماس مستقیم به AGI نوبت می‌رود با همان سه شناسه.
             </div>
-            {!doctors.length ? <div style={{ fontSize: 12, color: C.mute }}>مثال: «جراحی دکتر زمانی» — بخش ۱، مطب ۲، پزشک ۶</div> : null}
+            {!doctors.length ? <div style={{ fontSize: 12, color: C.mute }}>مثال: «جراحی دکتر زمانی» — بخش + مطب + پزشک از کاتالوگ</div> : null}
             {doctors.map((d) => {
               const tr = tests['doctor:' + d.id];
               const sec = sections.find((s) => s.id === d.sectionId);
               const off = offices.find((o) => o.id === d.officeId);
+              const phy = physicians.find((p) => p.id === d.doctorId);
               return (
                 <div key={d.id} style={{ display: 'flex', flexDirection: 'column', gap: 10, border: `1px solid ${C.line}`, borderRadius: 14, padding: 12, background: sel?.id === d.id ? C.tealSoft : '#fff' }}>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr 1fr', gap: 10 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr 1fr 1fr', gap: 10 }}>
                     <label style={labelSt}>برچسب مقصد (مثل custom destination)
                       <input style={field} value={d.name} onChange={(e) => updDoc(d.id, { name: e.target.value })} placeholder="جراحی دکتر زمانی" />
                     </label>
@@ -584,17 +621,18 @@ export default function BookingDoctorGraph({ value, onChange, onTest }) {
                         {offices.map((o) => <option key={o.id} value={o.id}>{o.label} (کد {o.apiId})</option>)}
                       </select>
                     </label>
-                  </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr auto auto', gap: 10, alignItems: 'end' }}>
-                    <label style={labelSt}>شماره پزشک برای API (doctor_id)
-                      <input style={{ ...field, direction: 'ltr', textAlign: 'left' }} value={d.doctorId} onChange={(e) => updDoc(d.id, { doctorId: e.target.value })} placeholder="6" />
+                    <label style={labelSt}>پزشک (doctor_id)
+                      <select style={field} value={d.doctorId} onChange={(e) => updDoc(d.id, { doctorId: e.target.value })}>
+                        {!physicians.length ? <option value="">— ابتدا پزشک بسازید —</option> : null}
+                        {physicians.map((p) => <option key={p.id} value={p.id}>{p.label} (کد {p.apiId})</option>)}
+                      </select>
                     </label>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                     <TestBtn busy={tr?.busy} onClick={() => runTest('doctor', d.id)} />
                     <button type="button" onClick={() => delDoc(d.id)} style={btnDanger}>حذف</button>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 11, color: C.mute }}>
-                    <span style={{ fontFamily: 'ui-monospace, monospace', direction: 'ltr' }}>book:{d.id}</span>
-                    <span>→ API: پزشک={fa(d.doctorId || '—')} · مطب={fa(off?.apiId || '—')} · بخش={fa(sec?.apiId || '—')}</span>
+                    <span style={{ fontFamily: 'ui-monospace, monospace', direction: 'ltr', fontSize: 11, color: C.mute }}>book:{d.id}</span>
+                    <span style={{ fontSize: 11, color: C.mute }}>→ API: پزشک={fa(phy?.apiId || '—')} · مطب={fa(off?.apiId || '—')} · بخش={fa(sec?.apiId || '—')}</span>
                     <TestBadge result={tr} />
                   </div>
                 </div>

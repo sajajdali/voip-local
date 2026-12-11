@@ -41,13 +41,20 @@ export interface BookingOffice {
   apiId: string;
 }
 
-/** Doctor node (per-tenant): display name + refs to بخش/مطب catalogs + پزشک API id. */
+/** پزشک catalog (per-tenant): label + apiId sent as `doctor_id` to the appointment API. */
+export interface BookingPhysician {
+  id: string;
+  label: string;
+  apiId: string;
+}
+
+/** Named booking destination (custom_destination): label + refs to بخش/مطب/پزشک catalogs. */
 export interface BookingDoctor {
   id: string;
   name: string;
   sectionId: string;
   officeId: string; // local id in `offices` catalog
-  doctorId: string;
+  doctorId: string; // local id in `physicians` catalog (API doctor_id resolved from there)
 }
 
 /** Named booking IVR option: digit → another booking IVR or a doctor. */
@@ -71,9 +78,10 @@ export interface BookingSettings {
   digitTimeout: number; retries: number;
   backDest: string; fallback: string;
   reminders: boolean; remindToken: string; remindRetries: number; remindRetryMin: number; remindRing: number;
-  /** Per-tenant graph: sections, offices, doctors, named IVRs (isolated in tenantConfig.booking). */
+  /** Per-tenant: catalogs + named destinations + optional nested IVRs (isolated in tenantConfig.booking). */
   sections: BookingSection[];
   offices: BookingOffice[];
+  physicians: BookingPhysician[];
   doctors: BookingDoctor[];
   bookingIvrs: BookingIvr[];
   rootIvrId: string;
@@ -87,7 +95,7 @@ export const BOOKING_DEFAULTS: BookingSettings = {
   digitTimeout: 6, retries: 3,
   backDest: '', fallback: '',
   reminders: false, remindToken: '', remindRetries: 2, remindRetryMin: 60, remindRing: 60,
-  sections: [], offices: [], doctors: [], bookingIvrs: [], rootIvrId: '',
+  sections: [], offices: [], physicians: [], doctors: [], bookingIvrs: [], rootIvrId: '',
 };
 
 const clamp = (v: any, min: number, max: number, d: number) => { const n = Math.round(+v); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : d; };
@@ -95,17 +103,18 @@ const word = (v: any) => String(v ?? '').trim().replace(/[^A-Za-z0-9_-]/g, '');
 const nid = (v: any, prefix: string) => word(v) || (prefix + Math.random().toString(36).slice(2, 10));
 const faLabel = (v: any, max = 80) => String(v ?? '').trim().slice(0, max);
 
-/** Resolve the three appointment API ids from a doctor node + بخش/مطب catalogs. */
+/** Resolve the three appointment API ids from a named destination + بخش/مطب/پزشک catalogs. */
 export function doctorApiIds(s: BookingSettings, doctorLocalId: string): { doctorId: string; placeId: string; kind: string; name: string } | null {
   const d = (s.doctors || []).find(x => x.id === doctorLocalId);
   if (!d) return null;
   const sec = (s.sections || []).find(x => x.id === d.sectionId);
   const off = (s.offices || []).find(x => x.id === d.officeId);
+  const phy = (s.physicians || []).find(x => x.id === d.doctorId);
   const kind = word(sec?.apiId) || word(d.sectionId) || s.kind || '1';
-  const doctorId = word(d.doctorId) || s.doctorId;
+  const doctorId = word(phy?.apiId) || word(d.doctorId) || s.doctorId;
   const placeId = word(off?.apiId) || word(d.officeId) || s.placeId;
   if (!doctorId || !placeId) return null;
-  return { doctorId, placeId, kind, name: d.name || doctorId };
+  return { doctorId, placeId, kind, name: d.name || phy?.label || doctorId };
 }
 
 export function applyDoctorIds(s: BookingSettings, doctorLocalId: string): BookingSettings {
@@ -132,22 +141,38 @@ function cleanLabeledCatalog(raw: any, prefix: string): { id: string; label: str
 
 export function cleanSections(raw: any): BookingSection[] { return cleanLabeledCatalog(raw, 'sec_'); }
 export function cleanOffices(raw: any): BookingOffice[] { return cleanLabeledCatalog(raw, 'off_'); }
+export function cleanPhysicians(raw: any): BookingPhysician[] {
+  if (!Array.isArray(raw)) return [];
+  const out: BookingPhysician[] = [];
+  const seen = new Set<string>();
+  for (const r of raw) {
+    const id = word(r?.id) || nid('', 'phy_');
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const apiId = word(r?.apiId ?? r?.doctorId ?? r?.apiDoctorId);
+    const label = faLabel(r?.label ?? r?.name) || (apiId ? 'پزشک ' + apiId : id);
+    if (!apiId) continue;
+    out.push({ id, label, apiId });
+  }
+  return out.slice(0, 100);
+}
 
 /**
- * Doctors reference local sectionId + officeId.
- * Legacy rows that stored a bare place_id in officeId are remapped onto the offices catalog.
+ * Named destinations reference local sectionId + officeId + doctorId (physician catalog id).
+ * Legacy bare place_id / doctor_id values are remapped onto the catalogs by cleanBookingGraph first.
  */
-export function cleanDoctors(raw: any, sections: BookingSection[], offices: BookingOffice[]): BookingDoctor[] {
+export function cleanDoctors(raw: any, sections: BookingSection[], offices: BookingOffice[], physicians: BookingPhysician[]): BookingDoctor[] {
   if (!Array.isArray(raw)) return [];
   const secIds = new Set(sections.map(s => s.id));
   const offIds = new Set(offices.map(o => o.id));
+  const phyIds = new Set(physicians.map(p => p.id));
   const out: BookingDoctor[] = [];
   const seen = new Set<string>();
   for (const r of raw) {
     const id = word(r?.id) || nid('', 'doc_');
     if (seen.has(id)) continue;
     seen.add(id);
-    const doctorId = word(r?.doctorId ?? r?.apiDoctorId);
+    let doctorId = word(r?.doctorId ?? r?.physicianId ?? r?.apiDoctorId);
     let sectionId = word(r?.sectionId ?? r?.sectionRef);
     if (sectionId && !secIds.has(sectionId)) {
       const byApi = sections.find(s => s.apiId === sectionId);
@@ -158,9 +183,13 @@ export function cleanDoctors(raw: any, sections: BookingSection[], offices: Book
       const byApi = offices.find(o => o.apiId === officeId);
       officeId = byApi?.id || officeId;
     }
-    const name = faLabel(r?.name ?? r?.displayName) || ('پزشک ' + (doctorId || id));
+    if (doctorId && !phyIds.has(doctorId)) {
+      const byApi = physicians.find(p => p.apiId === doctorId);
+      doctorId = byApi?.id || doctorId;
+    }
+    const name = faLabel(r?.name ?? r?.displayName) || ('مقصد ' + (doctorId || id));
     if (!doctorId || !officeId || !sectionId) continue;
-    if (!secIds.has(sectionId) || !offIds.has(officeId)) continue;
+    if (!secIds.has(sectionId) || !offIds.has(officeId) || !phyIds.has(doctorId)) continue;
     out.push({ id, name, sectionId, officeId, doctorId });
   }
   return out.slice(0, 200);
@@ -197,30 +226,43 @@ export function cleanBookingIvrs(raw: any, doctors: BookingDoctor[], ivrsHint?: 
   }).slice(0, 50);
 }
 
-export function cleanBookingGraph(b: any, cur?: BookingSettings): Pick<BookingSettings, 'sections' | 'offices' | 'doctors' | 'bookingIvrs' | 'rootIvrId'> {
+export function cleanBookingGraph(b: any, cur?: BookingSettings): Pick<BookingSettings, 'sections' | 'offices' | 'physicians' | 'doctors' | 'bookingIvrs' | 'rootIvrId'> {
   const sections = cleanSections(b?.sections ?? cur?.sections);
   let offices = cleanOffices(b?.offices ?? cur?.offices);
+  let physicians = cleanPhysicians(b?.physicians ?? cur?.physicians);
   const rawDocs = Array.isArray(b?.doctors) ? b.doctors : (cur?.doctors || []);
-  // Migrate legacy free-typed place ids into the مطب catalog
+  // Migrate legacy free-typed place / doctor API ids into catalogs
   if (Array.isArray(rawDocs)) {
-    const known = new Set(offices.map(o => o.id));
-    const byApi = new Map(offices.map(o => [o.apiId, o.id]));
+    const offKnown = new Set(offices.map(o => o.id));
+    const offByApi = new Map(offices.map(o => [o.apiId, o.id]));
+    const phyKnown = new Set(physicians.map(p => p.id));
+    const phyByApi = new Map(physicians.map(p => [p.apiId, p.id]));
     for (const r of rawDocs) {
-      const raw = word(r?.officeId ?? r?.officeRef ?? r?.placeId);
-      if (!raw || known.has(raw) || byApi.has(raw)) continue;
-      const id = nid('', 'off_');
-      offices.push({ id, label: 'مطب ' + raw, apiId: raw });
-      known.add(id);
-      byApi.set(raw, id);
+      const rawOff = word(r?.officeId ?? r?.officeRef ?? r?.placeId);
+      if (rawOff && !offKnown.has(rawOff) && !offByApi.has(rawOff)) {
+        const id = nid('', 'off_');
+        offices.push({ id, label: 'مطب ' + rawOff, apiId: rawOff });
+        offKnown.add(id);
+        offByApi.set(rawOff, id);
+      }
+      const rawPhy = word(r?.doctorId ?? r?.physicianId ?? r?.apiDoctorId);
+      if (rawPhy && !phyKnown.has(rawPhy) && !phyByApi.has(rawPhy)) {
+        const id = nid('', 'phy_');
+        const label = faLabel(r?.name) || ('پزشک ' + rawPhy);
+        physicians.push({ id, label, apiId: rawPhy });
+        phyKnown.add(id);
+        phyByApi.set(rawPhy, id);
+      }
     }
     offices = offices.slice(0, 100);
+    physicians = physicians.slice(0, 100);
   }
-  const doctors = cleanDoctors(rawDocs, sections, offices);
+  const doctors = cleanDoctors(rawDocs, sections, offices, physicians);
   const bookingIvrs = cleanBookingIvrs(b?.bookingIvrs ?? cur?.bookingIvrs, doctors);
   let rootIvrId = word(b?.rootIvrId ?? cur?.rootIvrId);
   if (rootIvrId && !bookingIvrs.some(i => i.id === rootIvrId)) rootIvrId = '';
   if (!rootIvrId && bookingIvrs.length) rootIvrId = bookingIvrs[0].id;
-  return { sections, offices, doctors, bookingIvrs, rootIvrId };
+  return { sections, offices, physicians, doctors, bookingIvrs, rootIvrId };
 }
 
 /**

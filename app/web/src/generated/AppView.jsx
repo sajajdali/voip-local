@@ -283,6 +283,15 @@ export default function AppView({ vm }) {
                         <span style={{fontSize: "11px", color: "#5B6B82", fontWeight: "600"}}>{vm.nav?.vivr?.count}</span>
                       </button>
                     </>) : null}
+                    {(vm.can?.vbook) ? (<>
+                      <button onClick={vm.nav?.vbook?.go} style={{display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "10px", textAlign: "right", border: "none", background: vm.nav?.vbook?.sbg, padding: "10px 12px", borderRadius: "12px", cursor: "pointer", fontFamily: "inherit", width: "100%"}} styleHover="background:#F3F5F8">
+                        <span style={{display: "flex", flexDirection: "column", gap: "2px"}}>
+                          <span style={{fontSize: "13px", fontWeight: "600", color: "#0B2545"}}>{"نوبت‌دهی"}</span>
+                          <span style={{fontSize: "11px", color: "#5B6B82"}}>{"مقاصد نوبت، بخش، مطب و پزشک برای IVR"}</span>
+                        </span>
+                        <span style={{fontSize: "11px", color: "#5B6B82", fontWeight: "600"}}>{vm.nav?.vbook?.count}</span>
+                      </button>
+                    </>) : null}
                     {(vm.can?.vsound) ? (<>
                       <button onClick={vm.nav?.vsound?.go} style={{display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "10px", textAlign: "right", border: "none", background: vm.nav?.vsound?.sbg, padding: "10px 12px", borderRadius: "12px", cursor: "pointer", fontFamily: "inherit", width: "100%"}} styleHover="background:#F3F5F8">
                         <span style={{display: "flex", flexDirection: "column", gap: "2px"}}>
@@ -419,6 +428,9 @@ export default function AppView({ vm }) {
             </>) : null}
             {(vm.can?.vivr) ? (<>
               <button onClick={vm.nav?.vivr?.go} style={{border: "none", background: "transparent", color: vm.nav?.vivr?.sfg, padding: "13px 10px 11px", borderBottom: `2.5px solid ${vm.nav?.vivr?.ul}`, fontSize: "12.5px", fontWeight: "600", whiteSpace: "nowrap", cursor: "pointer", fontFamily: "inherit"}}>{"IVR"}</button>
+            </>) : null}
+            {(vm.can?.vbook) ? (<>
+              <button onClick={vm.nav?.vbook?.go} style={{border: "none", background: "transparent", color: vm.nav?.vbook?.sfg, padding: "13px 10px 11px", borderBottom: `2.5px solid ${vm.nav?.vbook?.ul}`, fontSize: "12.5px", fontWeight: "600", whiteSpace: "nowrap", cursor: "pointer", fontFamily: "inherit"}}>{"نوبت‌دهی"}</button>
             </>) : null}
             {(vm.can?.vsound) ? (<>
               <button onClick={vm.nav?.vsound?.go} style={{border: "none", background: "transparent", color: vm.nav?.vsound?.sfg, padding: "13px 10px 11px", borderBottom: `2.5px solid ${vm.nav?.vsound?.ul}`, fontSize: "12.5px", fontWeight: "600", whiteSpace: "nowrap", cursor: "pointer", fontFamily: "inherit"}}>{"صداها"}</button>
@@ -9663,14 +9675,16 @@ export default function AppView({ vm }) {
                         <button onClick={vm.vi?.addOpt} style={{display: "inline-flex", alignItems: "center", gap: "8px", border: "1px solid #D5DEEA", background: "#fff", color: "#0B2545", padding: "8px 15px", borderRadius: "12px", fontSize: "13px", fontWeight: "600", cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap", padding: "5px 12px", fontSize: "12px"}}>{"+ افزودن کلید"}</button>
                       </div>
                       {(vm.vi?.opts || []).map((o, __i11) => <React.Fragment key={__i11}>
-                        <div style={{display: "grid", gridTemplateColumns: "40px minmax(0,1fr) minmax(0,1.2fr) auto", gap: "12px", alignItems: "center"}}>
+                        <div style={{display: "grid", gridTemplateColumns: "40px minmax(0,1fr) minmax(0,1.4fr) auto", gap: "12px", alignItems: "start"}}>
                           <span style={{width: "40px", height: "40px", border: "1.5px solid #0B2545", color: "#0B2545", display: "grid", placeItems: "center", fontWeight: "700", fontSize: "16px", borderRadius: "10px"}}>{o?.k}</span>
                           <input value={o?.label} onChange={o?.setLabel} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "9px 12px", background: "#F7F9FC", fontSize: "13px", color: "#16213A", outline: "none", fontFamily: "inherit", width: "100%", minWidth: "0"}} />
-                          <select value={o?.dest} onChange={o?.setDest} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "9px 12px", background: "#F7F9FC", fontSize: "13px", color: "#16213A", outline: "none", fontFamily: "inherit", width: "100%", minWidth: "0"}}>
-                            {(vm.vi?.dests || []).map((d, __i14) => <React.Fragment key={__i14}>
-                              <option value={d?.id}>{d?.label}</option>
-                            </React.Fragment>)}
-                          </select>
+                          {(o?.destEl) ? o.destEl : (
+                            <select value={o?.dest} onChange={o?.setDest} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "9px 12px", background: "#F7F9FC", fontSize: "13px", color: "#16213A", outline: "none", fontFamily: "inherit", width: "100%", minWidth: "0"}}>
+                              {(vm.vi?.dests || []).map((d, __i14) => <React.Fragment key={__i14}>
+                                <option value={d?.id}>{d?.label}</option>
+                              </React.Fragment>)}
+                            </select>
+                          )}
                           <button onClick={o?.del} title="حذف" style={{border: "none", background: "none", color: "#B42318", fontSize: "15px", cursor: "pointer"}}>{"✕"}</button>
                         </div>
                       </React.Fragment>)}
