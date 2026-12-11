@@ -95,6 +95,9 @@ class LiveApp extends React.Component {
         setTimeout(() => this.openFileByPhone(phone), 80);
       }
     } catch (e) { /* ignore */ }
+    // Hash deep-links: #vbook/ready, #vivr, #settings — restored in applyBoot callback.
+    this._onHashChange = () => this.applyRouteFromHash();
+    window.addEventListener('hashchange', this._onHashChange);
   }
 
   teardown() {
@@ -106,6 +109,7 @@ class LiveApp extends React.Component {
     this.audio && this.audio.pause();
     this.sock && this.sock.disconnect();
     window.removeEventListener('beforeunload', this.flush);
+    if (this._onHashChange) window.removeEventListener('hashchange', this._onHashChange);
   }
 
   applyBoot(b) {
@@ -114,7 +118,11 @@ class LiveApp extends React.Component {
     VOIP_KEYS.forEach(k => { this.synced[k] = JSON.stringify(strip(k, st[k])); });
     WORKFLOW_KEYS.forEach(k => { this.synced[k] = { ...(st[k] || {}) }; });
     this.remote = true;
-    this.setState({ ...st, selRoute: (st.routes[0] || {}).id, selIvr: (st.ivrs[0] || {}).id, selFm: (st.exts.find(e => st.fmes[e.n]) || st.exts[0] || {}).n }, () => { this.remote = false; });
+    this.setState({ ...st, selRoute: (st.routes[0] || {}).id, selIvr: (st.ivrs[0] || {}).id, selFm: (st.exts.find(e => st.fmes[e.n]) || st.exts[0] || {}).n }, () => {
+      this.remote = false;
+      if (this.parseRouteHash()) this.applyRouteFromHash();
+      else this.syncHashToLocation();
+    });
   }
 
   applyRemote(patch) {
@@ -153,6 +161,7 @@ class LiveApp extends React.Component {
 
   componentDidUpdate(prevProps, prev) {
     const s = this.state;
+    if (prev.page !== s.page || prev.bkgFocusTab !== s.bkgFocusTab) this.syncHashToLocation();
     if (this.audio) {
       if (this.audio.playbackRate !== s.speed) this.audio.playbackRate = s.speed;
       if (s.pid && Math.abs(this.audio.currentTime - s.pos) > 0.6) this.audio.currentTime = s.pos;
@@ -1094,6 +1103,7 @@ class LiveApp extends React.Component {
           onChange={g => setF(g)}
           focusTab={s.bkgFocusTab || 'ready'}
           focusNonce={s.bkgFocusNonce || 0}
+          onTabChange={t => this.setState({ bkgFocusTab: t })}
           onApplyDefaults={(row) => {
             if (!row?.ready) return;
             setF({ doctorId: row.apiDoctorId, placeId: row.apiPlaceId, kind: row.apiKind });
@@ -4605,9 +4615,46 @@ const R0={from:MONTH_START,to:TODAY,group:'operator',op:'all',dir:'all',st:'all'
 
 export default class App extends LiveApp {
  calls=[];
- state={page:'calls',pid:null,pos:0,paused:true,speed:1,cTab:'all',routes:ROUTES0,selRoute:'r1',testDid:'02188001234',testCid:'09121112233',tgroups:TG0,holidays:HOL0,tconds:TC0,hDate:TODAY,hName:'',rgroups:RG0,rgIn:{},fmes:FM0,selFm:'210',fmIn:'',blist:BL0,bset:{anon:true,action:'hang',sound:'s4'},bf:{num:'',reason:'spam',note:''},bq:'',bulk:'',fileKey:null,prevPage:'calls',call:null,toast:null,recPlay:null,noteRef:'none',doneAt:{},exts:EXT0,trunks:TR0,vqs:QU0,ivrs:IVR0,snds:SND0,form:null,xq:'',selIvr:'i1',sndCat:'all',sndPlay:null,trTest:{},voipOpen:false,repOpen:false,aiOpen:false,cQ:'',cPage:0,cF:{...CF0},vQ:'',vDate:'all',notes:{},noteText:'',f:{...F0},ibLimit:20,vTab:'all',vSel:null,follow:{},r:{...R0},sOp:'all',aiCat:'all',aiSent:'all'};
+ state={page:'calls',pid:null,pos:0,paused:true,speed:1,cTab:'all',routes:ROUTES0,selRoute:'r1',testDid:'02188001234',testCid:'09121112233',tgroups:TG0,holidays:HOL0,tconds:TC0,hDate:TODAY,hName:'',rgroups:RG0,rgIn:{},fmes:FM0,selFm:'210',fmIn:'',blist:BL0,bset:{anon:true,action:'hang',sound:'s4'},bf:{num:'',reason:'spam',note:''},bq:'',bulk:'',fileKey:null,prevPage:'calls',call:null,toast:null,recPlay:null,noteRef:'none',doneAt:{},exts:EXT0,trunks:TR0,vqs:QU0,ivrs:IVR0,snds:SND0,form:null,xq:'',selIvr:'i1',sndCat:'all',sndPlay:null,trTest:{},voipOpen:false,repOpen:false,aiOpen:false,mOpen:false,bkgFocusTab:'ready',cQ:'',cPage:0,cF:{...CF0},vQ:'',vDate:'all',notes:{},noteText:'',f:{...F0},ibLimit:20,vTab:'all',vSel:null,follow:{},r:{...R0},sOp:'all',aiCat:'all',aiSent:'all'};
  componentDidMount(){this.init();}
  componentWillUnmount(){this.teardown();}
+ parseRouteHash(){
+  try{
+    const raw=(typeof location!=='undefined'&&location.hash||'').replace(/^#\/?/,'').trim();
+    if(!raw)return null;
+    const [page,...rest]=raw.split('/').filter(Boolean);
+    return page?{page,tab:rest[0]||''}:null;
+  }catch(e){return null;}
+ }
+ routeHashFor(page,tab){
+  if(!page)return '#calls';
+  if(page==='vbook')return '#vbook/'+(tab||'ready');
+  return '#'+page;
+ }
+ applyRouteFromHash(){
+  const parsed=this.parseRouteHash();
+  if(!parsed||!parsed.page)return;
+  const pages=new Set([...Object.keys(PAGE_SECTION),'settings','account','billing']);
+  if(!pages.has(parsed.page)||!canPage(parsed.page))return;
+  const VBOOK_TABS=new Set(['ready','dests','sections','offices','physicians','graph','ivrs']);
+  const patch={page:parsed.page,mOpen:false,voipOpen:false,repOpen:false,aiOpen:false};
+  if(parsed.page==='vbook'&&parsed.tab&&VBOOK_TABS.has(parsed.tab)){
+    patch.bkgFocusTab=parsed.tab;
+    patch.bkgFocusNonce=Date.now();
+  }
+  const s=this.state;
+  if(s.page===patch.page&&(parsed.page!=='vbook'||s.bkgFocusTab===(patch.bkgFocusTab||s.bkgFocusTab)))return;
+  this._hashApplying=true;
+  this.setState(patch,()=>{this._hashApplying=false;});
+ }
+ syncHashToLocation(){
+  if(this._hashApplying)return;
+  try{
+    const s=this.state;
+    const next=this.routeHashFor(s.page,s.page==='vbook'?(s.bkgFocusTab||'ready'):'');
+    if(typeof location!=='undefined'&&location.hash!==next)history.replaceState(null,'',next);
+  }catch(e){/* ignore */}
+ }
  play(id){this.playCall(id);}
  bookDestRows(s){
   // Prefer persisted settings (what AGI/IVR will use). [] is truthy — never let an empty form array hide saved destinations.
@@ -4856,18 +4903,21 @@ export default class App extends LiveApp {
   const fol=c=>s.follow[c.id]||c.follow;
   const vms=C.filter(c=>c.st==='voicemail'&&this.deptOk(c,s));const AI=C.filter(c=>c.ai&&!c.ai.pending);
   // Mega-menu nav (AppView dropdowns): voipMenu / repMenu / aiMenu must be set for تنظیمات، گزارش‌ها، هوش مصنوعی to open.
-  const nv=(p,count)=>({go:()=>{this.setState({page:p,voipOpen:false,repOpen:false,aiOpen:false});window.scrollTo(0,0);},mfg:s.page===p?'#0E7C7B':'#7A889C',mbg:s.page===p?'#E3F2F1':'transparent',tbg:s.page===p?'#E3F2F1':'#fff',tbd:s.page===p?'#0E7C7B':'#E3E8EF',hasCount:!!count,bg:s.page===p?'#F3F5F8':'transparent',fg:s.page===p?'#0B2545':'#C9D3E3',count,cbg:s.page===p?'#0B2545':'rgba(255,255,255,.14)',cfg:s.page===p?'#FFFFFF':'#E6ECF5',ul:s.page===p?'#0E7C7B':'transparent',sfg:s.page===p?'#0B2545':'#5B6B82',sbg:s.page===p?'#E3F2F1':'transparent'});
+  // Mobile bottom bar «منو» uses nav.toggleM / nav.mOpen / nav.closeM (cc-mbar + cc-sheet).
+  const nv=(p,count)=>({go:()=>{this.setState({page:p,voipOpen:false,repOpen:false,aiOpen:false,mOpen:false});window.scrollTo(0,0);},mfg:s.page===p?'#0E7C7B':'#7A889C',mbg:s.page===p?'#E3F2F1':'transparent',tbg:s.page===p?'#E3F2F1':'#fff',tbd:s.page===p?'#0E7C7B':'#E3E8EF',hasCount:!!count,bg:s.page===p?'#F3F5F8':'transparent',fg:s.page===p?'#0B2545':'#C9D3E3',count,cbg:s.page===p?'#0B2545':'rgba(255,255,255,.14)',cfg:s.page===p?'#FFFFFF':'#E6ECF5',ul:s.page===p?'#0E7C7B':'transparent',sfg:s.page===p?'#0B2545':'#5B6B82',sbg:s.page===p?'#E3F2F1':'transparent'});
   const nav={calls:nv('calls',C.length),inbound:nv('inbound',C.filter(c=>c.dir==='in').length),voice:nv('voice',vms.filter(c=>fol(c)==='new').length),reports:nv('reports',''),survey:nv('survey',C.filter(c=>c.survey).length),ai:nv('ai',AI.length),vext:nv('vext',s.exts.length),vtrunk:nv('vtrunk',s.trunks.length),vqueue:nv('vqueue',s.vqs.length),vivr:nv('vivr',s.ivrs.length),vsound:nv('vsound',s.snds.length),vroute:nv('vroute',s.routes.length),vout:nv('vout',(s.oroutes||[]).length),vapi:nv('vapi',''),settings:nv('settings',''),users:nv('users',''),usage:nv('usage',''),sys:nv('sys',''),live:nv('live',(s.liveCalls||[]).length),days:nv('days',''),creports:nv('creports',''),bookings:nv('bookings',(s.bcData&&s.bcData.total&&s.bcData.total.todo)||''),breport:nv('breport',''),opconn:nv('opconn',''),bsurvey:nv('bsurvey',''),aiops:nv('aiops',''),vvm:nv('vvm',''),vsms:nv('vsms',''),refs:nv('refs',(s.refCount&&s.refCount.open)||''),aiconv:nv('aiconv',C.filter(c=>c.queue==='دستیار هوشمند').length),vbackup:nv('vbackup',(s.bk&&s.bk.items.filter(b=>b.status==='done').length)||''),vtime:nv('vtime',s.tconds.length),vring:nv('vring',s.rgroups.length),vfollow:nv('vfollow',Object.values(s.fmes||{}).filter(f=>f.on).length),vblack:nv('vblack',s.blist.length),vai:nv('vai',''),vagent:nv('vagent',''),vbook:nv('vbook',''),vcrm:nv('vcrm',''),vsurvey:nv('vsurvey',''),tenants:nv('tenants',''),billing:nv('billing',''),account:nv('account',''),unreached:nv('unreached','')};
   const isV=['vext','vtrunk','vqueue','vivr','vbook','vsound','vroute','vout','vtime','vring','vfollow','vblack','vbackup'].includes(s.page);
-  nav.isVoip=isV;nav.voipMenu=!!s.voipOpen;nav.toggleVoip=()=>this.setState({voipOpen:!s.voipOpen,repOpen:false,aiOpen:false});nav.closeVoip=()=>this.setState({voipOpen:false});
+  nav.isVoip=isV;nav.voipMenu=!!s.voipOpen;nav.toggleVoip=()=>this.setState({voipOpen:!s.voipOpen,repOpen:false,aiOpen:false,mOpen:false});nav.closeVoip=()=>this.setState({voipOpen:false});
   nav.voipTabBg=isV||['sys','settings','vapi','vai','vsurvey','vcrm','vagent','vbook','users','usage','vvm','vsms','tenants','billing','account'].includes(s.page)?'#F3F5F8':(s.voipOpen?'rgba(255,255,255,.12)':'transparent');
   nav.voipTabFg=nav.voipTabBg==='#F3F5F8'?'#0B2545':'#C9D3E3';nav.voipChev=s.voipOpen?'rotate(180deg)':'none';
   const isR=['reports','days','creports','aiops','breport','opconn'].includes(s.page);
-  nav.isRep=isR;nav.repMenu=!!s.repOpen;nav.toggleRep=()=>this.setState({repOpen:!s.repOpen,voipOpen:false,aiOpen:false});nav.closeRep=()=>this.setState({repOpen:false});
+  nav.isRep=isR;nav.repMenu=!!s.repOpen;nav.toggleRep=()=>this.setState({repOpen:!s.repOpen,voipOpen:false,aiOpen:false,mOpen:false});nav.closeRep=()=>this.setState({repOpen:false});
   nav.repTabBg=isR?'#F3F5F8':(s.repOpen?'rgba(255,255,255,.12)':'transparent');nav.repTabFg=isR?'#0B2545':'#C9D3E3';nav.repChev=s.repOpen?'rotate(180deg)':'none';
   const isA=['ai','aiconv','bsurvey'].includes(s.page);
-  nav.aiMenu=!!s.aiOpen;nav.toggleAi=()=>this.setState({aiOpen:!s.aiOpen,repOpen:false,voipOpen:false});nav.closeAi=()=>this.setState({aiOpen:false});
+  nav.aiMenu=!!s.aiOpen;nav.toggleAi=()=>this.setState({aiOpen:!s.aiOpen,repOpen:false,voipOpen:false,mOpen:false});nav.closeAi=()=>this.setState({aiOpen:false});
   nav.aiTabBg=isA?'#F3F5F8':(s.aiOpen?'rgba(255,255,255,.12)':'transparent');nav.aiTabFg=isA?'#0B2545':'#C9D3E3';nav.aiChev=s.aiOpen?'rotate(180deg)':'none';
+  nav.mOpen=!!s.mOpen;nav.toggleM=()=>this.setState({mOpen:!s.mOpen,voipOpen:false,repOpen:false,aiOpen:false});nav.closeM=()=>this.setState({mOpen:false});
+  nav.moreFg=s.mOpen?'#0E7C7B':'#7A889C';nav.moreBg=s.mOpen?'#E3F2F1':'transparent';
   const is={};['calls','inbound','voice','reports','survey','ai','vext','vtrunk','vqueue','vivr','vsound','vroute','vtime','vring','vfollow','vblack','vout','unreached','vapi','billing','vbackup','settings','vai','vsurvey','vcrm','vagent','vbook','bookings','breport','bsurvey','aiconv','days','live','sys','usage','users','tenants','account','creports','vvm','vsms','refs','file','aiops','opconn'].forEach(p=>is[p]=s.page===p);
   const qm=(c,q)=>!q||c.name.includes(q)||c.phoneRaw.includes(q.replace(/\s/g,''));
   const pill=(on)=>({bg:on?'#2E2F31':'#fff',fg:on?'#fff':'#3a3b3d',bd:on?'#2E2F31':'#e1e3dc'});

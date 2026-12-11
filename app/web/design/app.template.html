@@ -7796,15 +7796,16 @@
 </sc-raw-select>
 </label>
 </div>
-<div style="display:flex;flex-direction:column;gap:10px">
-<div style="display:flex;justify-content:space-between;align-items:center">
+<div class="cc-ivr-opts" style="display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
 <span style="font-weight:700;font-size:14px;color:#0B2545">گزینه‌های منو</span>
 <button sc-camel-on-click="{{ vi.addOpt }}" style="display:inline-flex;align-items:center;gap:8px;border:1px solid #D5DEEA;background:#fff;color:#0B2545;padding:8px 15px;border-radius:12px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;white-space:nowrap;padding:5px 12px;font-size:12px">+ افزودن کلید</button>
 </div>
 <sc-for list="{{ vi.opts }}" as="o">
-<div style="display:grid;grid-template-columns:40px minmax(0,1fr) minmax(0,1.2fr) auto;gap:12px;align-items:center">
-<span style="width:40px;height:40px;border:1.5px solid #0B2545;color:#0B2545;display:grid;place-items:center;font-weight:700;font-size:16px;border-radius:10px">{{ o.k }}</span>
-<input value="{{ o.label }}" sc-camel-on-change="{{ o.setLabel }}" style="border:1px solid #E3E8EF;border-radius:10px;padding:9px 12px;background:#F7F9FC;font-size:13px;color:#16213A;outline:none;font-family:inherit;width:100%;min-width:0">
+<div class="cc-ivr-opt">
+<span class="cc-ivr-key" style="width:40px;height:40px;border:1.5px solid #0B2545;color:#0B2545;display:grid;place-items:center;font-weight:700;font-size:16px;border-radius:10px;flex-shrink:0">{{ o.k }}</span>
+<input class="cc-ivr-label" value="{{ o.label }}" sc-camel-on-change="{{ o.setLabel }}" style="border:1px solid #E3E8EF;border-radius:10px;padding:9px 12px;background:#F7F9FC;font-size:13px;color:#16213A;outline:none;font-family:inherit;width:100%;min-width:0">
+<div class="cc-ivr-dest">
 <sc-if value="{{ o.destEl }}">{{ o.destEl }}</sc-if>
 <sc-else>
 <sc-raw-select value="{{ o.dest }}" sc-camel-on-change="{{ o.setDest }}" style="border:1px solid #E3E8EF;border-radius:10px;padding:9px 12px;background:#F7F9FC;font-size:13px;color:#16213A;outline:none;font-family:inherit;width:100%;min-width:0">
@@ -7813,7 +7814,8 @@
 </sc-for>
 </sc-raw-select>
 </sc-else>
-<button sc-camel-on-click="{{ o.del }}" title="حذف" style="border:none;background:none;color:#B42318;font-size:15px;cursor:pointer">✕</button>
+</div>
+<button class="cc-ivr-del" sc-camel-on-click="{{ o.del }}" title="حذف" style="border:none;background:none;color:#B42318;font-size:15px;cursor:pointer;padding:8px">✕</button>
 </div>
 </sc-for>
 </div>

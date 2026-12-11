@@ -564,9 +564,9 @@ function GraphCanvas({ sections, offices, physicians, doctors, ivrs, rootIvrId, 
                 const destDoc = m?.[1] === 'doc' ? docBy[m[2]] : null;
                 const destIvr = m?.[1] === 'ivr' ? ivrBy[m[2]] : null;
                 return (
-                  <div key={idx} style={{ borderTop: `1px solid ${C.line}`, padding: '16px 18px', background: idx % 2 ? C.soft : '#fff' }}>
-                    <div style={{ display: 'flex', gap: 14, alignItems: 'stretch' }}>
-                      <div style={{
+                  <div key={idx} className="cc-bkg-ivr-key" style={{ borderTop: `1px solid ${C.line}`, padding: '16px 18px', background: idx % 2 ? C.soft : '#fff' }}>
+                    <div className="cc-bkg-ivr-row" style={{ display: 'flex', gap: 14, alignItems: 'stretch' }}>
+                      <div className="cc-bkg-ivr-digit" style={{
                         flex: '0 0 52px', width: 52, minHeight: 52, borderRadius: 16,
                         display: 'flex', alignItems: 'center', justifyContent: 'center',
                         background: C.tealSoft, border: `1.5px solid #B7DED9`, color: C.tealDeep,
@@ -575,7 +575,7 @@ function GraphCanvas({ sections, offices, physicians, doctors, ivrs, rootIvrId, 
                         {fa(o.k || '؟')}
                       </div>
                       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0 }}>
-                        <div style={{ display: 'flex', gap: 10, alignItems: 'end', flexWrap: 'wrap' }}>
+                        <div className="cc-bkg-ivr-fields" style={{ display: 'flex', gap: 10, alignItems: 'end', flexWrap: 'wrap' }}>
                           <label style={{ ...labelSt, flex: '1 1 160px' }}>برچسب روی تلفن
                             <input
                               style={{ ...field, fontWeight: 700 }}
@@ -856,7 +856,7 @@ function ReadyTriplesPanel({ sections, offices, physicians, doctors, onAddToPhon
 /**
  * Per-tenant doctors / sections / offices / named booking IVRs + RTL connection graph.
  */
-export default function BookingDoctorGraph({ value, onChange, onTest, onApplyDefaults, focusTab, focusNonce }) {
+export default function BookingDoctorGraph({ value, onChange, onTest, onApplyDefaults, focusTab, focusNonce, onTabChange }) {
   const sections = value?.sections || [];
   const offices = value?.offices || [];
   const physicians = value?.physicians || [];
@@ -869,6 +869,7 @@ export default function BookingDoctorGraph({ value, onChange, onTest, onApplyDef
   const [importKind, setImportKind] = useState(null);
   const [importFlash, setImportFlash] = useState('');
   const [destGroupBy, setDestGroupBy] = useState(''); // '' | section | physician | office — default flat
+  const selectTab = (t) => { setTab(t); onTabChange?.(t); };
 
   useEffect(() => {
     if (focusTab) setTab(focusTab);
@@ -894,7 +895,7 @@ export default function BookingDoctorGraph({ value, onChange, onTest, onApplyDef
     const { next, added, skipped } = mergeCatalogImportLocal(current, picked, meta.prefix);
     patch({ [meta.formKey]: next });
     setImportKind(null);
-    setTab(importKind === 'physicians' ? 'physicians' : importKind);
+    selectTab(importKind === 'physicians' ? 'physicians' : importKind);
     setImportFlash(
       added
         ? `${fa(added)} ${meta.noun} جدید اضافه شد` + (skipped ? `؛ ${fa(skipped)} مورد تکراری/رد شد` : '') + ' — ذخیره تنظیمات را فراموش نکنید.'
@@ -917,13 +918,13 @@ export default function BookingDoctorGraph({ value, onChange, onTest, onApplyDef
     const id = nid('sec_');
     patch({ sections: [...sections, { id, label: 'بخش جدید', apiId: String(sections.length + 1) }] });
     setSel({ kind: 'sec', id });
-    setTab('sections');
+    selectTab('sections');
   };
   const addOffice = () => {
     const id = nid('off_');
     patch({ offices: [...offices, { id, label: offices.length ? 'مطب جدید' : 'مطب اصلی', apiId: String(offices.length + 1) }] });
     setSel({ kind: 'off', id });
-    setTab('offices');
+    selectTab('offices');
   };
   const addPhysician = () => {
     const id = nid('phy_');
@@ -937,7 +938,7 @@ export default function BookingDoctorGraph({ value, onChange, onTest, onApplyDef
     }
     patch({ physicians: [...physicians, { id, label: physicians.length ? 'پزشک جدید' : 'دکتر زمانی', apiId }] });
     setSel({ kind: 'phy', id });
-    setTab('physicians');
+    selectTab('physicians');
   };
   const addDoctor = () => {
     if (!sections.length) { addSection(); return; }
@@ -948,14 +949,14 @@ export default function BookingDoctorGraph({ value, onChange, onTest, onApplyDef
       doctors: [...doctors, { id, name: 'مقصد نوبت جدید', sectionId: sections[0].id, officeId: offices[0].id, doctorId: physicians[0].id }],
     });
     setSel({ kind: 'doc', id });
-    setTab('dests');
+    selectTab('dests');
   };
   const addIvr = () => {
     const id = nid('bivr_');
     const next = [...ivrs, { id, name: 'منوی نوبت', opts: [] }];
     patch({ bookingIvrs: next, rootIvrId: rootIvrId || id });
     setSel({ kind: 'ivr', id });
-    setTab('ivrs');
+    selectTab('ivrs');
   };
 
   const updSec = (id, o) => patch({ sections: sections.map((s) => (s.id === id ? { ...s, ...o } : s)) });
@@ -997,7 +998,7 @@ export default function BookingDoctorGraph({ value, onChange, onTest, onApplyDef
     const existing = doctors.find((d) => d.doctorId === r.physicianId && d.sectionId === r.sectionId && d.officeId === r.officeId);
     if (existing) {
       setSel({ kind: 'doc', id: existing.id });
-      setTab('dests');
+      selectTab('dests');
       return existing.id;
     }
     const id = nid('doc_');
@@ -1006,7 +1007,7 @@ export default function BookingDoctorGraph({ value, onChange, onTest, onApplyDef
       doctors: [...doctors, { id, name, sectionId: r.sectionId, officeId: r.officeId, doctorId: r.physicianId }],
     });
     setSel({ kind: 'doc', id });
-    setTab('dests');
+    selectTab('dests');
     return id;
   };
 
@@ -1027,7 +1028,7 @@ export default function BookingDoctorGraph({ value, onChange, onTest, onApplyDef
         sub="بخش، مطب و پزشک را با کد API تعریف کنید؛ از تب «آماده برای تلفن» ترکیب کامل را یک‌کلیک به مقاصد اضافه کنید. در IVR کلید را روی «اتصال به نوبت‌دهی: …» بگذارید."
         right={(
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button type="button" onClick={() => setTab('ready')} style={btnTeal}>ترکیب‌های آماده</button>
+            <button type="button" onClick={() => selectTab('ready')} style={btnTeal}>ترکیب‌های آماده</button>
             <button type="button" onClick={addSection} style={btnGhost}>＋ بخش</button>
             <button type="button" onClick={addOffice} style={btnGhost}>＋ مطب</button>
             <button type="button" onClick={addPhysician} style={btnGhost}>＋ پزشک</button>
@@ -1040,7 +1041,7 @@ export default function BookingDoctorGraph({ value, onChange, onTest, onApplyDef
             <button
               key={t.id}
               type="button"
-              onClick={() => setTab(t.id)}
+              onClick={() => selectTab(t.id)}
               style={{
                 border: 'none',
                 background: tab === t.id ? C.navy : C.soft,
@@ -1065,7 +1066,7 @@ export default function BookingDoctorGraph({ value, onChange, onTest, onApplyDef
             physicians={physicians}
             doctors={doctors}
             onAddToPhone={(r) => addFromTriple(r)}
-            onOpenDest={(id) => { setSel({ kind: 'doc', id }); setTab('dests'); }}
+            onOpenDest={(id) => { setSel({ kind: 'doc', id }); selectTab('dests'); }}
             onApplyDefaults={(r) => onApplyDefaults?.(r)}
           />
         ) : null}
