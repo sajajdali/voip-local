@@ -84,6 +84,8 @@ export function storageSnapshot(quotaMb: number, used: { usedBytes: number; reco
   const freeBytes = Math.max(0, quotaBytes - usedBytes);
   const pct = quotaBytes > 0 ? Math.min(100, Math.round((usedBytes / quotaBytes) * 1000) / 10) : 100;
   const full = usedBytes >= quotaBytes;
+  // Persistent UI thresholds: ~80% warn, ~90% critical (dealer/tenant dashboard banners).
+  const level: 'ok' | 'warn' | 'critical' | 'full' = full ? 'full' : pct >= 90 ? 'critical' : pct >= 80 ? 'warn' : 'ok';
   return {
     quotaMb: Math.round(quotaBytes / MB),
     quotaBytes,
@@ -91,11 +93,57 @@ export function storageSnapshot(quotaMb: number, used: { usedBytes: number; reco
     freeBytes,
     pct,
     full,
+    level,
+    warn80: pct >= 80,
+    warn90: pct >= 90,
     recordingsBytes: used.recordingsBytes,
     soundsBytes: used.soundsBytes,
     recordingFiles: used.recordingFiles,
     soundFiles: used.soundFiles,
   };
+}
+
+/** Dealer-defined storage SKUs sold to tenants (ConfigEntry key `storagePackages`). */
+export type StoragePackage = {
+  id: string;
+  title: string;
+  gb: number;
+  priceToman: number;
+  active: boolean;
+  sort: number;
+};
+
+export const STORAGE_PACKAGES_KEY = 'storagePackages';
+
+export const DEFAULT_STORAGE_PACKAGES: StoragePackage[] = [
+  { id: 'pkg-1g', title: '۱ گیگابایت', gb: 1, priceToman: 100000, active: true, sort: 10 },
+  { id: 'pkg-5g', title: '۵ گیگابایت', gb: 5, priceToman: 450000, active: true, sort: 20 },
+  { id: 'pkg-10g', title: '۱۰ گیگابایت', gb: 10, priceToman: 800000, active: true, sort: 30 },
+];
+
+export function cleanStoragePackage(raw: any, fallbackId?: string): StoragePackage | null {
+  const gb = Math.max(1, Math.min(100, Math.floor(Number(raw?.gb) || 0)));
+  if (!gb) return null;
+  const id = String(raw?.id || fallbackId || '').trim().slice(0, 40) || `pkg-${gb}g-${Date.now().toString(36).slice(-4)}`;
+  const title = String(raw?.title || `${gb} گیگابایت`).trim().slice(0, 80) || `${gb} گیگابایت`;
+  const priceToman = Math.max(0, Math.floor(Number(raw?.priceToman ?? raw?.price) || 0));
+  const active = raw?.active !== false;
+  const sort = Math.max(0, Math.floor(Number(raw?.sort) || 0));
+  return { id, title, gb, priceToman, active, sort };
+}
+
+export function cleanStoragePackages(raw: any): StoragePackage[] {
+  const list = Array.isArray(raw) ? raw : Array.isArray(raw?.packages) ? raw.packages : [];
+  const out: StoragePackage[] = [];
+  const seen = new Set<string>();
+  list.forEach((row: any, i: number) => {
+    const p = cleanStoragePackage(row, `pkg-${i + 1}`);
+    if (!p || seen.has(p.id)) return;
+    seen.add(p.id);
+    if (!p.sort) p.sort = (i + 1) * 10;
+    out.push(p);
+  });
+  return out.sort((a, b) => a.sort - b.sort || a.gb - b.gb || a.title.localeCompare(b.title, 'fa'));
 }
 
 /** Throw 507 if adding `needBytes` would exceed the tenant quota. */
