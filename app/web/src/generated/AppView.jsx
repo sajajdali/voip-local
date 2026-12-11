@@ -8408,6 +8408,15 @@ export default function AppView({ vm }) {
                 </div>
                 <div style={{display: "flex", alignItems: "center", gap: "12px", border: "1px solid #E3E8EF", borderRadius: "14px", padding: "12px 14px"}}>
                   <div style={{flex: "1"}}>
+                    <div style={{fontSize: "13px", fontWeight: "700"}}>{"آیا می‌خواهید کد ملی پرسیده شود؟"}</div>
+                    <div style={{fontSize: "11px", color: "#7A889C", marginTop: "2px", lineHeight: "1.7"}}>{"پیش‌فرض برای مقصد «شناسه‌های پیش‌فرض»؛ مقاصد نام‌دار می‌توانند جداگانه در IVR یا مقاصد نوبت تنظیم شوند"}</div>
+                  </div>
+                  <button onClick={vm.bk2?.togNational} style={{width: "42px", height: "24px", borderRadius: "99px", border: "none", background: vm.bk2?.nationalT?.bg, display: "flex", justifyContent: vm.bk2?.nationalT?.j, alignItems: "center", padding: "3px", cursor: "pointer", flexShrink: "0"}}>
+                    <span style={{width: "18px", height: "18px", borderRadius: "50%", background: "#fff", boxShadow: "0 1px 3px rgba(0,0,0,.25)"}} />
+                  </button>
+                </div>
+                <div style={{display: "flex", alignItems: "center", gap: "12px", border: "1px solid #E3E8EF", borderRadius: "14px", padding: "12px 14px"}}>
+                  <div style={{flex: "1"}}>
                     <div style={{fontSize: "13px", fontWeight: "700"}}>{"لغو نوبت در پیگیری"}</div>
                     <div style={{fontSize: "11px", color: "#7A889C", marginTop: "2px", lineHeight: "1.7"}}>{"بعد از اعلام زمان نوبت، کلید ۱ نوبت را لغو می‌کند"}</div>
                   </div>

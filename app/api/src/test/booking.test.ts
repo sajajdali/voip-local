@@ -4,7 +4,7 @@ import * as net from 'net';
 import { describe, it } from 'node:test';
 import {
   Answer, BOOKING_DEFAULTS, BookingApiError, BookingApiLike, BookingSettings, FlowCtx, FlowState, FreeTimes, MSG, Tracked,
-  applyDoctorIds, bookingGraphLayout, cleanBookingGraph, doctorApiIds,
+  applyBookingDestination, applyDoctorIds, bookingGraphLayout, cleanBookingGraph, doctorApiIds,
   normalizeMobile, numberFa, parseDays, reminderCallFile, runBooking, runCancelNotice, runReminder, runTracking, sayCode, sayDate, sayMobile, stagesReached, stoppedAt, validNationalCode,
 } from '../booking';
 import { AgiChan, AgiHangup, startFastAgi } from '../fastagi';
@@ -535,5 +535,23 @@ describe('per-tenant doctor / IVR graph', () => {
     assert.equal(c.s.kind, '1');
     assert.deepEqual(calls.store[0], ['09121234567', '6', T[0][0], '1111111111']);
     assert.ok(c.st.steps.some(x => x.s === 'doctor' && (String(x.v || '').includes('دکتر زمانی') || String(x.v || '').includes('d=6'))));
+  });
+
+  it('askNationalCode=false on destination skips کد ملی and stores empty national_code', async () => {
+    const g = sample();
+    g.doctors = g.doctors.map(d => d.id === 'docZ' ? { ...d, askNationalCode: false } : d);
+    const applied = applyBookingDestination({ ...BOOKING_DEFAULTS, ...g }, 'docZ');
+    assert.equal(applied?.askNationalCode, false);
+    const ch = new FakeChan(['2', '1', '1', '5']);
+    const { api, calls } = fakeApi({
+      freeTimes: async () => ({ doctor: '6', settingId: '3', days: T }),
+    });
+    const c = ctx(ch, api, S(g));
+    c.bookDest = 'docZ';
+    await runBooking(c);
+    assert.equal(c.st.result, 'booked');
+    assert.equal(c.s.askNationalCode, false);
+    assert.ok(c.st.steps.some(x => x.s === 'codeMeli' && x.v === 'skipped'));
+    assert.deepEqual(calls.store[0], ['09121234567', '6', T[0][0], '']);
   });
 });

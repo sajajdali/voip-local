@@ -55,6 +55,8 @@ export interface BookingDoctor {
   sectionId: string;
   officeId: string; // local id in `offices` catalog
   doctorId: string; // local id in `physicians` catalog (API doctor_id resolved from there)
+  /** When false, AGI skips the national-code prompt for this destination. Default true. */
+  askNationalCode?: boolean;
 }
 
 /** Named booking IVR option: digit → another booking IVR or a doctor. */
@@ -74,7 +76,7 @@ export interface BookingSettings {
   enabled: boolean; code: string; trackCode: string;
   baseUrl: string; user: string; pass: string; apiTimeout: number;
   doctorId: string; placeId: string; kind: string;
-  askTreated: boolean; allowCancel: boolean; survey: boolean; surveyMaxSec: number;
+  askTreated: boolean; askNationalCode: boolean; allowCancel: boolean; survey: boolean; surveyMaxSec: number;
   digitTimeout: number; retries: number;
   backDest: string; fallback: string;
   reminders: boolean; remindToken: string; remindRetries: number; remindRetryMin: number; remindRing: number;
@@ -91,7 +93,7 @@ export const BOOKING_DEFAULTS: BookingSettings = {
   enabled: false, code: '*643', trackCode: '*644',
   baseUrl: 'https://app.mata-app.com/api/v1/voip', user: '', pass: '', apiTimeout: 12,
   doctorId: '4', placeId: '1', kind: '1',
-  askTreated: true, allowCancel: true, survey: true, surveyMaxSec: 30,
+  askTreated: true, askNationalCode: true, allowCancel: true, survey: true, surveyMaxSec: 30,
   digitTimeout: 6, retries: 3,
   backDest: '', fallback: '',
   reminders: false, remindToken: '', remindRetries: 2, remindRetryMin: 60, remindRing: 60,
@@ -190,7 +192,8 @@ export function cleanDoctors(raw: any, sections: BookingSection[], offices: Book
     const name = faLabel(r?.name ?? r?.displayName) || ('مقصد ' + (doctorId || id));
     if (!doctorId || !officeId || !sectionId) continue;
     if (!secIds.has(sectionId) || !offIds.has(officeId) || !phyIds.has(doctorId)) continue;
-    out.push({ id, name, sectionId, officeId, doctorId });
+    const askNationalCode = r?.askNationalCode === false ? false : true;
+    out.push({ id, name, sectionId, officeId, doctorId, askNationalCode });
   }
   return out.slice(0, 200);
 }
@@ -633,9 +636,17 @@ export async function pickDoctorFromGraph(ctx: FlowCtx): Promise<string | null> 
 
 /** Apply a named booking destination (Issabel custom_destination equivalent) onto the call settings. */
 export function applyBookingDestination(s: BookingSettings, destLocalId: string): BookingSettings | null {
+  const d = (s.doctors || []).find(x => x.id === destLocalId);
   const ids = doctorApiIds(s, destLocalId);
   if (!ids) return null;
-  return { ...s, doctorId: ids.doctorId, placeId: ids.placeId, kind: ids.kind };
+  return {
+    ...s,
+    doctorId: ids.doctorId,
+    placeId: ids.placeId,
+    kind: ids.kind,
+    // Per-destination AGI options (Issabel custom_destination knobs)
+    askNationalCode: d?.askNationalCode === false ? false : true,
+  };
 }
 
 export async function runBooking(ctx: FlowCtx) {
@@ -714,8 +725,14 @@ export async function runBooking(ctx: FlowCtx) {
       await play(MSG.wrongNumber);
       if (++bad >= s.retries) throw new Done();
     }
-    const nat = await nationalCode();
-    if (nat === null) return book();
+    let nat = '';
+    if (ctx.s.askNationalCode !== false) {
+      const n = await nationalCode();
+      if (n === null) return book();
+      nat = n;
+    } else {
+      step('codeMeli', undefined, 'skipped');
+    }
     return confirmMobile(callerMobile, nat, true);
   }
 
@@ -734,7 +751,10 @@ export async function runBooking(ctx: FlowCtx) {
     for (let bad = 0; ;) {
       if (!mobile) {
         const typed = await ask('enterMobile', MSG.enterMobile, 11);
-        if (typed === '*') { const n = await nationalCode(); if (n === null) return book(); nat = n; continue; }
+        if (typed === '*') {
+          if (ctx.s.askNationalCode === false) return book();
+          const n = await nationalCode(); if (n === null) return book(); nat = n; continue;
+        }
         mobile = normalizeMobile(typed);
         fromCaller = false;
         if (!mobile) { await play(MSG.wrongMobile); if (++bad >= ctx.s.retries) throw new Done(); continue; }
@@ -743,7 +763,10 @@ export async function runBooking(ctx: FlowCtx) {
       await play(fromCaller ? MSG.mobileAuto : MSG.mobileIs, ...sayMobile(mobile));
       const d = await ask('mobileConfirm', MSG.mobileConfirm, 1, 4000);
       if (d === '1') return store(mobile, nat);
-      if (d === '*') { const n = await nationalCode(); if (n === null) return book(); nat = n; continue; }
+      if (d === '*') {
+        if (ctx.s.askNationalCode === false) return book();
+        const n = await nationalCode(); if (n === null) return book(); nat = n; continue;
+      }
       if (d !== '2') await play(MSG.wrongMobile);
       mobile = null;
     }
@@ -1022,7 +1045,7 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
       pass: typeof b.pass === 'string' && b.pass ? b.pass : b.clearPass ? '' : cur.pass,
       apiTimeout: clamp(val('apiTimeout'), 3, 30, 12),
       doctorId: word(val('doctorId')), placeId: word(val('placeId')), kind: word(val('kind')) || '1',
-      askTreated: !!val('askTreated'), allowCancel: !!val('allowCancel'), survey: !!val('survey'), surveyMaxSec: clamp(val('surveyMaxSec'), 5, 120, 30),
+      askTreated: !!val('askTreated'), askNationalCode: val('askNationalCode') !== false, allowCancel: !!val('allowCancel'), survey: !!val('survey'), surveyMaxSec: clamp(val('surveyMaxSec'), 5, 120, 30),
       digitTimeout: clamp(val('digitTimeout'), 3, 20, 6), retries: clamp(val('retries'), 1, 5, 3),
       backDest: dest('backDest'), fallback: dest('fallback'),
       reminders: !!val('reminders'),
