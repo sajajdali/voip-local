@@ -14,10 +14,10 @@ let ME = { id: '', name: '', ext: '', role: 'operator', perms: {} };
 const REF_TOPICS_FA = { appt: 'نوبت‌دهی / تغییر نوبت', postop: 'پیگیری بعد از عمل', medical: 'سؤال پزشکی', finance: 'امور مالی و پرداخت', complaint: 'شکایت / نارضایتی', doctor: 'درخواست تماس با پزشک', docs: 'مدارک و پرونده', urgent: 'موضوع فوری / اورژانسی', other: 'سایر' };
 let SECTIONS = [];
 // page → the permission section that guards it
-const PAGE_SECTION = { calls: 'calls', file: 'calls', inbound: 'inbound', live: 'live', voice: 'voice', unreached: 'unreached', reports: 'reports', days: 'reports', opconn: 'reports', creports: 'calls', bookings: 'bookings', breport: 'reports', bsurvey: 'bsurvey', aiops: 'coach', vvm: 'vvm', vsms: 'vsms', refs: 'refer', survey: 'survey', ai: 'ai', aiconv: 'aiconv', sys: 'sys', usage: 'usage', users: 'users', tenants: 'tenants', dids: 'tenants', vai: 'vai', vagent: 'vagent', vbook: 'vbook', vcrm: 'vcrm', vapi: 'vapi', billing: 'billing', vbackup: 'vbackup', vsurvey: 'vsurvey', vext: 'vext', vtrunk: 'vtrunk', vqueue: 'vqueue', vivr: 'vivr', vsound: 'vsound', vroute: 'vroute', vout: 'vout', vtime: 'vtime', vring: 'vring', vfollow: 'vfollow', vblack: 'vblack' };
+const PAGE_SECTION = { calls: 'calls', file: 'calls', inbound: 'inbound', live: 'live', voice: 'voice', unreached: 'unreached', reports: 'reports', days: 'reports', opconn: 'reports', creports: 'calls', bookings: 'bookings', breport: 'reports', bsurvey: 'bsurvey', aiops: 'coach', vvm: 'vvm', vsms: 'vsms', refs: 'refer', survey: 'survey', ai: 'ai', aiconv: 'aiconv', sys: 'sys', usage: 'usage', users: 'users', tenants: 'tenants', dids: 'tenants', notices: 'notices', vai: 'vai', vagent: 'vagent', vbook: 'vbook', vcrm: 'vcrm', vapi: 'vapi', billing: 'billing', vbackup: 'vbackup', vsurvey: 'vsurvey', vext: 'vext', vtrunk: 'vtrunk', vqueue: 'vqueue', vivr: 'vivr', vsound: 'vsound', vroute: 'vroute', vout: 'vout', vtime: 'vtime', vring: 'vring', vfollow: 'vfollow', vblack: 'vblack' };
 const VOIP_SECTIONS = ['vext', 'vtrunk', 'vqueue', 'vivr', 'vsound', 'vroute', 'vout', 'vtime', 'vring', 'vfollow', 'vblack', 'vsurvey', 'vvm'];
-const SETTING_SECTIONS = [...VOIP_SECTIONS, 'vai', 'vbook', 'vcrm', 'vapi', 'vsms', 'billing', 'usage', 'vbackup', 'sys', 'users', 'tenants'];
-const PLATFORM_SECTIONS = new Set(['vtrunk', 'tenants', 'vbackup', 'billing', 'usage', 'sys']);
+const SETTING_SECTIONS = [...VOIP_SECTIONS, 'vai', 'vbook', 'vcrm', 'vapi', 'vsms', 'billing', 'usage', 'vbackup', 'sys', 'users', 'tenants', 'notices'];
+const PLATFORM_SECTIONS = new Set(['vtrunk', 'tenants', 'vbackup', 'billing', 'usage', 'sys', 'notices']);
 /** Temporarily hidden for everyone (tenant + platform): AI phone receptionist UI. Other AI (تحلیل / مدل) stays. */
 const HIDDEN_SECTIONS = new Set(['vagent', 'aiconv']);
 const CAN = (section, action = 'view') => {
@@ -93,6 +93,7 @@ class LiveApp extends React.Component {
         setTimeout(() => this.openFileByPhone(phone), 80);
       }
     } catch (e) { /* ignore */ }
+    this.loadPendingNotices();
   }
 
   teardown() {
@@ -168,6 +169,7 @@ class LiveApp extends React.Component {
     if (s.page === 'bsurvey' && (prev.page !== 'bsurvey' || prev.bsRange !== s.bsRange)) this.loadBookingSurveys();
     if (s.page === 'users' && prev.page !== 'users') this.loadUsers();
     if (s.page === 'tenants' && prev.page !== 'tenants') this.loadTenants();
+    if (s.page === 'notices' && prev.page !== 'notices') this.loadNotices();
     if (s.page === 'dids' && (prev.page !== 'dids' || prev.didInvStatus !== s.didInvStatus || prev.didInvPage !== s.didInvPage || prev.didInvTick !== s.didInvTick)) this.loadDidInventory();
     if (s.page === 'account' && prev.page !== 'account') this.loadAccount();
     if (s.page === 'creports' && prev.page !== 'creports') this.loadCReports();
@@ -579,6 +581,7 @@ class LiveApp extends React.Component {
         card('tenants', 'مستأجرها و DID (۳۱۹۸۵)', I.phone, 'ساخت مستأجر، تخصیص شماره‌های ۳۱۹۸۵۰۰۰ تا ۳۱۹۸۵۹۹۹، مقصد ورودی هر مستأجر', s.tenantsData ? s.tenantsData.tenants.length + ' مستأجر · ' + (s.tenantsData.pool?.free || 0).toLocaleString('fa-IR') + ' DID آزاد' : 'مدیریت چندمستأجری · کلیک کنید', null, G),
         card('dids', 'فهرست کامل DID (۳۱۹۸۵)', I.phone, 'همه شماره‌های ۳۱۹۸۵۰۰۰ تا ۳۱۹۸۵۹۹۹ به‌ترتیب: آزاد یا تخصیص‌شده به مستأجر/کاربر', s.tenantsData?.pool ? (s.tenantsData.pool.assigned || 0).toLocaleString('fa-IR') + ' تخصیص · ' + (s.tenantsData.pool.free || 0).toLocaleString('fa-IR') + ' آزاد' : '۱۰۰۰ شماره · جستجو و فیلتر', null, G),
         card('users', 'کاربران و دسترسی‌ها', I.user, 'تعریف کاربر، نقش، دسترسی به هر بخش و غیرفعال یا حذف کردن کاربر', s.usersData ? s.usersData.users.length + ' کاربر' : 'مدیریت کاربران', null, B),
+        card('notices', 'اعلان گروهی', I.bell, 'اعلان برای همه مدیران و سرپرستان در ورود؛ تاریخ انقضا و بستن برای هر کاربر', s.noticesData ? (s.noticesData.notices || []).filter(n => n.active && !n.expired).length + ' فعال' : 'ساخت و مدیریت اعلان', null, A),
         card('vbackup', 'بکاپ و بازیابی', I.db, 'بکاپ گرفتن از بخش‌های دلخواه، دانلود و بازیابی', bks ? bks.length + ' بکاپ' + (s.bk.schedule && s.bk.schedule.enabled ? ' · خودکار فعال' : '') : '…', null, G),
       ] },
     ];
@@ -586,6 +589,7 @@ class LiveApp extends React.Component {
     TITLES.users = 'کاربران و دسترسی‌ها';
     TITLES.tenants = 'مستأجرها و تخصیص DID';
     TITLES.dids = 'فهرست کامل DID';
+    TITLES.notices = 'اعلان گروهی';
     TITLES.vvm = 'صندوق پیام صوتی';
     TITLES.vsms = 'پیامک';
     TITLES.account = 'شماره‌های من';
@@ -2091,6 +2095,32 @@ class LiveApp extends React.Component {
   // ---- «کاربران و دسترسی‌ها»
   async loadUsers() {
     try { this.setState({ usersData: await api('/users') }); } catch (e) { this.toast('بارگذاری کاربران ناموفق بود: ' + e.message); }
+  }
+
+  async loadPendingNotices() {
+    if (!ME || !['admin', 'supervisor'].includes(ME.role)) return;
+    try {
+      const r = await api('/notices/pending');
+      const list = (r && r.notices) || [];
+      this.setState({ pendingNotices: list, noticeModal: list[0] || null });
+    } catch (e) { /* non-blocking */ }
+  }
+
+  async loadNotices() {
+    try {
+      const r = await api('/notices');
+      this.setState({ noticesData: r, noticeForm: null });
+    } catch (e) { this.toast('بارگذاری اعلان‌ها ناموفق بود: ' + e.message); }
+  }
+
+  async dismissNotice(id) {
+    try {
+      await api('/notices/' + id + '/dismiss', {});
+      this.setState(st => {
+        const pending = (st.pendingNotices || []).filter(n => n.id !== id);
+        return { pendingNotices: pending, noticeModal: pending[0] || null };
+      });
+    } catch (e) { this.toast(e.message); }
   }
 
   async loadTenants() {
@@ -4281,6 +4311,161 @@ class LiveApp extends React.Component {
     );
   }
 
+  toLocalInput(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    return d.getFullYear() + '-' + jpad(d.getMonth() + 1) + '-' + jpad(d.getDate()) + 'T' + jpad(d.getHours()) + ':' + jpad(d.getMinutes());
+  }
+
+  fmtNoticeWhen(iso) {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '—';
+    const fa = n => String(n).replace(/\d/g, x => '۰۱۲۳۴۵۶۷۸۹'[x]);
+    return fa(jStr(d) + ' · ' + jpad(d.getHours()) + ':' + jpad(d.getMinutes()));
+  }
+
+  renderNoticeModal() {
+    const n = this.state.noticeModal;
+    if (!n) return null;
+    const left = (this.state.pendingNotices || []).length;
+    return (
+      <div dir="rtl" style={{ position: 'fixed', inset: 0, zIndex: 200, background: 'rgba(11,37,69,.55)', display: 'grid', placeItems: 'center', padding: 20, fontFamily: "'IRANSansX',Tahoma,sans-serif" }}>
+        <div style={{ width: 'min(520px,100%)', background: '#fff', borderRadius: 20, border: '1px solid #E3E8EF', boxShadow: '0 30px 70px -36px rgba(11,37,69,.55)', overflow: 'hidden' }}>
+          <div style={{ background: 'linear-gradient(135deg,#0B2545,#0D5C63)', color: '#fff', padding: '18px 20px' }}>
+            <div style={{ fontSize: 11, fontWeight: 700, opacity: .85, marginBottom: 6 }}>اعلان گروهی{left > 1 ? ' · ' + String(left).replace(/\d/g, x => '۰۱۲۳۴۵۶۷۸۹'[x]) + ' مورد' : ''}</div>
+            <div style={{ fontFamily: "'Noto Kufi Arabic',sans-serif", fontSize: 20, fontWeight: 800, lineHeight: 1.55 }}>{n.title}</div>
+          </div>
+          <div style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ fontSize: 14, color: '#16213A', lineHeight: 1.9, whiteSpace: 'pre-wrap' }}>{n.body}</div>
+            <div style={{ fontSize: 12, color: '#5B6B82' }}>اعتبار تا {this.fmtNoticeWhen(n.expiresAt)}</div>
+            <button type="button" onClick={() => this.dismissNotice(n.id)} style={{ border: 'none', background: 'linear-gradient(120deg,#0B2545,#0D5C63)', color: '#fff', padding: '12px 16px', borderRadius: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>متوجه شدم · بستن</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  renderNoticesPage() {
+    const s = this.state;
+    const d = s.noticesData;
+    const f = s.noticeForm;
+    const fa = n => String(n).replace(/\d/g, x => '۰۱۲۳۴۵۶۷۸۹'[x]);
+    const field = { border: '1px solid #DDE2EA', borderRadius: 12, padding: '11px 13px', fontSize: 14, outline: 'none', width: '100%', background: '#F8FAFC', color: '#16213A', fontFamily: 'inherit', boxSizing: 'border-box' };
+    const openNew = () => {
+      const def = new Date(Date.now() + 24 * 3600e3);
+      this.setState({
+        noticeForm: {
+          id: null,
+          title: '',
+          body: '',
+          expiresAt: this.toLocalInput(def.toISOString()),
+          active: true,
+        },
+      });
+    };
+    const openEdit = n => this.setState({
+      noticeForm: {
+        id: n.id,
+        title: n.title,
+        body: n.body,
+        expiresAt: this.toLocalInput(n.expiresAt),
+        active: n.active !== false,
+      },
+    });
+    const setF = o => this.setState({ noticeForm: { ...f, ...o } });
+    const save = async () => {
+      if (!f) return;
+      const payload = {
+        title: f.title,
+        body: f.body,
+        expiresAt: f.expiresAt ? new Date(f.expiresAt).toISOString() : '',
+        active: !!f.active,
+      };
+      try {
+        if (f.id) await api('/notices/' + f.id, payload, 'PUT');
+        else await api('/notices', payload);
+        this.toast(f.id ? 'اعلان به‌روز شد' : 'اعلان ثبت شد');
+        this.setState({ noticeForm: null });
+        this.loadNotices();
+        this.loadPendingNotices();
+      } catch (e) { this.toast(e.message); }
+    };
+    const rows = ((d && d.notices) || []).map(n => {
+      const expired = !!n.expired;
+      const on = n.active && !expired;
+      return {
+        ...n,
+        when: this.fmtNoticeWhen(n.expiresAt),
+        created: this.fmtNoticeWhen(n.createdAt),
+        statusLabel: !n.active ? 'غیرفعال' : expired ? 'منقضی' : 'فعال',
+        statusBg: on ? '#eaf4dc' : '#f2f3ef',
+        statusFg: on ? '#3d6a0c' : '#8b8e89',
+        dismissText: fa(n.dismissCount || 0) + ' بستن',
+      };
+    });
+    return (
+      <div dir="rtl" style={{ minHeight: '100vh', background: 'radial-gradient(900px 420px at 100% -10%,rgba(43,179,163,.18),transparent 55%),radial-gradient(700px 380px at 0% 0%,rgba(29,78,137,.12),transparent 50%),#F3F6FA', padding: '20px 18px 48px', fontFamily: "'IRANSansX',Tahoma,sans-serif", color: '#0B2545' }}>
+        <div style={{ maxWidth: 960, margin: '0 auto' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'flex-start', marginBottom: 18 }}>
+          <div>
+            <button type="button" onClick={() => this.setState({ page: 'settings' })} style={{ border: '1px solid #E3E8EF', background: '#fff', borderRadius: 10, padding: '6px 12px', cursor: 'pointer', fontFamily: 'inherit', color: '#3A4A63', fontSize: 12, fontWeight: 700 }}>← بازگشت به تنظیمات</button>
+            <div style={{ fontFamily: "'Noto Kufi Arabic',sans-serif", fontSize: 24, fontWeight: 800, marginTop: 10 }}>اعلان گروهی</div>
+            <div style={{ fontSize: 13, color: '#5B6B82', marginTop: 4 }}>برای همه مدیران و سرپرستان در ورود نمایش داده می‌شود تا تاریخ انقضا؛ هر نفر می‌تواند برای خودش ببندد. ذخیره در دیتابیس اصلی سامانه.</div>
+          </div>
+          <button type="button" onClick={openNew} style={{ border: 'none', background: 'linear-gradient(120deg,#0B2545,#0D5C63)', color: '#fff', padding: '11px 16px', borderRadius: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>اعلان جدید</button>
+        </div>
+
+        {f && (
+          <div style={{ background: '#fff', border: '1px solid #E3E8EF', borderRadius: 16, padding: 18, marginBottom: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ fontWeight: 800 }}>{f.id ? 'ویرایش اعلان' : 'اعلان جدید'}</div>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, fontWeight: 600, color: '#3A4A63' }}>عنوان
+              <input value={f.title} onChange={e => setF({ title: e.target.value })} style={field} placeholder="مثلاً به‌روزرسانی سرور فردا" /></label>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, fontWeight: 600, color: '#3A4A63' }}>متن اعلان
+              <textarea value={f.body} onChange={e => setF({ body: e.target.value })} rows={5} style={{ ...field, resize: 'vertical' }} placeholder="جزئیات اعلان برای مدیران…" /></label>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, fontWeight: 600, color: '#3A4A63' }}>تاریخ و ساعت انقضا
+              <input type="datetime-local" value={f.expiresAt} onChange={e => setF({ expiresAt: e.target.value })} style={{ ...field, direction: 'ltr', textAlign: 'left' }} /></label>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, cursor: 'pointer' }}>
+              <input type="checkbox" checked={!!f.active} onChange={e => setF({ active: e.target.checked })} /> فعال
+            </label>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button type="button" onClick={save} style={{ border: 'none', background: '#0B2545', color: '#fff', padding: '10px 14px', borderRadius: 10, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>ذخیره</button>
+              <button type="button" onClick={() => this.setState({ noticeForm: null })} style={{ border: '1px solid #E3E8EF', background: '#fff', padding: '10px 14px', borderRadius: 10, cursor: 'pointer', fontFamily: 'inherit' }}>انصراف</button>
+            </div>
+          </div>
+        )}
+
+        <div style={{ background: '#fff', border: '1px solid #E3E8EF', borderRadius: 16, overflow: 'hidden' }}>
+          {!d ? (
+            <div style={{ padding: 24, color: '#7A889C', fontSize: 13 }}>در حال بارگذاری…</div>
+          ) : !rows.length ? (
+            <div style={{ padding: 28, color: '#7A889C', fontSize: 13, textAlign: 'center' }}>هنوز اعلانی ثبت نشده است.</div>
+          ) : rows.map(n => (
+            <div key={n.id} style={{ padding: '14px 16px', borderBottom: '1px solid #F0F3F7', display: 'flex', gap: 12, justifyContent: 'space-between', flexWrap: 'wrap' }}>
+              <div style={{ flex: '1 1 260px', minWidth: 0 }}>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <span style={{ fontWeight: 800, fontSize: 15 }}>{n.title}</span>
+                  <span style={{ fontSize: 11, fontWeight: 700, background: n.statusBg, color: n.statusFg, borderRadius: 999, padding: '2px 8px' }}>{n.statusLabel}</span>
+                </div>
+                <div style={{ fontSize: 13, color: '#3A4A63', marginTop: 6, whiteSpace: 'pre-wrap', lineHeight: 1.7 }}>{n.body}</div>
+                <div style={{ fontSize: 11.5, color: '#7A889C', marginTop: 8 }}>انقضا: {n.when} · ثبت: {n.created}{n.createdByName ? ' · ' + n.createdByName : ''} · {n.dismissText}</div>
+              </div>
+              <div style={{ display: 'flex', gap: 6, alignItems: 'flex-start' }}>
+                <button type="button" onClick={() => openEdit(n)} style={{ border: '1px solid #E3E8EF', background: '#fff', padding: '8px 12px', borderRadius: 10, cursor: 'pointer', fontFamily: 'inherit', fontSize: 12 }}>ویرایش</button>
+                <button type="button" onClick={async () => {
+                  if (!window.confirm('این اعلان حذف شود؟')) return;
+                  try { await api('/notices/' + n.id, null, 'DELETE'); this.toast('اعلان حذف شد'); this.loadNotices(); this.loadPendingNotices(); }
+                  catch (e) { this.toast(e.message); }
+                }} style={{ border: '1px solid #f5c2bd', background: '#fdeceb', color: '#b42318', padding: '8px 12px', borderRadius: 10, cursor: 'pointer', fontFamily: 'inherit', fontSize: 12 }}>حذف</button>
+              </div>
+            </div>
+          ))}
+        </div>
+        </div>
+      </div>
+    );
+  }
+
   renderImpersonationBar() {
     if (!ME.impersonating) return null;
     const name = ME.impersonateTenantName || (this.tenantInfo && this.tenantInfo.name) || 'مستأجر';
@@ -4301,13 +4486,16 @@ class LiveApp extends React.Component {
       ? this.renderTenantsPage()
       : (this.state.page === 'dids' && CAN('tenants'))
         ? this.renderDidInventoryPage()
-        : (this.state.page === 'account' && ME.tenantId)
-          ? this.renderAccountPage()
-          : <AppView vm={this.renderVals()} />;
+        : (this.state.page === 'notices' && CAN('notices'))
+          ? this.renderNoticesPage()
+          : (this.state.page === 'account' && ME.tenantId)
+            ? this.renderAccountPage()
+            : <AppView vm={this.renderVals()} />;
     return (
       <>
         {this.renderImpersonationBar()}
         {body}
+        {this.renderNoticeModal()}
       </>
     );
   }
@@ -4657,10 +4845,10 @@ export default class App extends LiveApp {
   const vms=C.filter(c=>c.st==='voicemail'&&this.deptOk(c,s));const AI=C.filter(c=>c.ai&&!c.ai.pending);
   // Mega-menu nav (AppView dropdowns): voipMenu / repMenu / aiMenu must be set for تنظیمات، گزارش‌ها، هوش مصنوعی to open.
   const nv=(p,count)=>({go:()=>{this.setState({page:p,voipOpen:false,repOpen:false,aiOpen:false});window.scrollTo(0,0);},mfg:s.page===p?'#0E7C7B':'#7A889C',mbg:s.page===p?'#E3F2F1':'transparent',tbg:s.page===p?'#E3F2F1':'#fff',tbd:s.page===p?'#0E7C7B':'#E3E8EF',hasCount:!!count,bg:s.page===p?'#F3F5F8':'transparent',fg:s.page===p?'#0B2545':'#C9D3E3',count,cbg:s.page===p?'#0B2545':'rgba(255,255,255,.14)',cfg:s.page===p?'#FFFFFF':'#E6ECF5',ul:s.page===p?'#0E7C7B':'transparent',sfg:s.page===p?'#0B2545':'#5B6B82',sbg:s.page===p?'#E3F2F1':'transparent'});
-  const nav={calls:nv('calls',C.length),inbound:nv('inbound',C.filter(c=>c.dir==='in').length),voice:nv('voice',vms.filter(c=>fol(c)==='new').length),reports:nv('reports',''),survey:nv('survey',C.filter(c=>c.survey).length),ai:nv('ai',AI.length),vext:nv('vext',s.exts.length),vtrunk:nv('vtrunk',s.trunks.length),vqueue:nv('vqueue',s.vqs.length),vivr:nv('vivr',s.ivrs.length),vsound:nv('vsound',s.snds.length),vroute:nv('vroute',s.routes.length),vout:nv('vout',(s.oroutes||[]).length),vapi:nv('vapi',''),settings:nv('settings',''),users:nv('users',''),usage:nv('usage',''),sys:nv('sys',''),live:nv('live',(s.liveCalls||[]).length),days:nv('days',''),creports:nv('creports',''),bookings:nv('bookings',(s.bcData&&s.bcData.total&&s.bcData.total.todo)||''),breport:nv('breport',''),opconn:nv('opconn',''),bsurvey:nv('bsurvey',''),aiops:nv('aiops',''),vvm:nv('vvm',''),vsms:nv('vsms',''),refs:nv('refs',(s.refCount&&s.refCount.open)||''),aiconv:nv('aiconv',C.filter(c=>c.queue==='دستیار هوشمند').length),vbackup:nv('vbackup',(s.bk&&s.bk.items.filter(b=>b.status==='done').length)||''),vtime:nv('vtime',s.tconds.length),vring:nv('vring',s.rgroups.length),vfollow:nv('vfollow',Object.values(s.fmes||{}).filter(f=>f.on).length),vblack:nv('vblack',s.blist.length),vai:nv('vai',''),vagent:nv('vagent',''),vbook:nv('vbook',''),vcrm:nv('vcrm',''),vsurvey:nv('vsurvey',''),tenants:nv('tenants',''),billing:nv('billing',''),account:nv('account',''),unreached:nv('unreached','')};
+  const nav={calls:nv('calls',C.length),inbound:nv('inbound',C.filter(c=>c.dir==='in').length),voice:nv('voice',vms.filter(c=>fol(c)==='new').length),reports:nv('reports',''),survey:nv('survey',C.filter(c=>c.survey).length),ai:nv('ai',AI.length),vext:nv('vext',s.exts.length),vtrunk:nv('vtrunk',s.trunks.length),vqueue:nv('vqueue',s.vqs.length),vivr:nv('vivr',s.ivrs.length),vsound:nv('vsound',s.snds.length),vroute:nv('vroute',s.routes.length),vout:nv('vout',(s.oroutes||[]).length),vapi:nv('vapi',''),settings:nv('settings',''),users:nv('users',''),notices:nv('notices',''),usage:nv('usage',''),sys:nv('sys',''),live:nv('live',(s.liveCalls||[]).length),days:nv('days',''),creports:nv('creports',''),bookings:nv('bookings',(s.bcData&&s.bcData.total&&s.bcData.total.todo)||''),breport:nv('breport',''),opconn:nv('opconn',''),bsurvey:nv('bsurvey',''),aiops:nv('aiops',''),vvm:nv('vvm',''),vsms:nv('vsms',''),refs:nv('refs',(s.refCount&&s.refCount.open)||''),aiconv:nv('aiconv',C.filter(c=>c.queue==='دستیار هوشمند').length),vbackup:nv('vbackup',(s.bk&&s.bk.items.filter(b=>b.status==='done').length)||''),vtime:nv('vtime',s.tconds.length),vring:nv('vring',s.rgroups.length),vfollow:nv('vfollow',Object.values(s.fmes||{}).filter(f=>f.on).length),vblack:nv('vblack',s.blist.length),vai:nv('vai',''),vagent:nv('vagent',''),vbook:nv('vbook',''),vcrm:nv('vcrm',''),vsurvey:nv('vsurvey',''),tenants:nv('tenants',''),billing:nv('billing',''),account:nv('account',''),unreached:nv('unreached','')};
   const isV=['vext','vtrunk','vqueue','vivr','vbook','vsound','vroute','vout','vtime','vring','vfollow','vblack','vbackup'].includes(s.page);
   nav.isVoip=isV;nav.voipMenu=!!s.voipOpen;nav.toggleVoip=()=>this.setState({voipOpen:!s.voipOpen,repOpen:false,aiOpen:false});nav.closeVoip=()=>this.setState({voipOpen:false});
-  nav.voipTabBg=isV||['sys','settings','vapi','vai','vsurvey','vcrm','vagent','vbook','users','usage','vvm','vsms','tenants','billing','account'].includes(s.page)?'#F3F5F8':(s.voipOpen?'rgba(255,255,255,.12)':'transparent');
+  nav.voipTabBg=isV||['sys','settings','vapi','vai','vsurvey','vcrm','vagent','vbook','users','usage','vvm','vsms','tenants','notices','billing','account'].includes(s.page)?'#F3F5F8':(s.voipOpen?'rgba(255,255,255,.12)':'transparent');
   nav.voipTabFg=nav.voipTabBg==='#F3F5F8'?'#0B2545':'#C9D3E3';nav.voipChev=s.voipOpen?'rotate(180deg)':'none';
   const isR=['reports','days','creports','aiops','breport','opconn'].includes(s.page);
   nav.isRep=isR;nav.repMenu=!!s.repOpen;nav.toggleRep=()=>this.setState({repOpen:!s.repOpen,voipOpen:false,aiOpen:false});nav.closeRep=()=>this.setState({repOpen:false});
@@ -4668,7 +4856,7 @@ export default class App extends LiveApp {
   const isA=['ai','aiconv','bsurvey'].includes(s.page);
   nav.aiMenu=!!s.aiOpen;nav.toggleAi=()=>this.setState({aiOpen:!s.aiOpen,repOpen:false,voipOpen:false});nav.closeAi=()=>this.setState({aiOpen:false});
   nav.aiTabBg=isA?'#F3F5F8':(s.aiOpen?'rgba(255,255,255,.12)':'transparent');nav.aiTabFg=isA?'#0B2545':'#C9D3E3';nav.aiChev=s.aiOpen?'rotate(180deg)':'none';
-  const is={};['calls','inbound','voice','reports','survey','ai','vext','vtrunk','vqueue','vivr','vsound','vroute','vtime','vring','vfollow','vblack','vout','unreached','vapi','billing','vbackup','settings','vai','vsurvey','vcrm','vagent','vbook','bookings','breport','bsurvey','aiconv','days','live','sys','usage','users','tenants','account','creports','vvm','vsms','refs','file','aiops','opconn'].forEach(p=>is[p]=s.page===p);
+  const is={};['calls','inbound','voice','reports','survey','ai','vext','vtrunk','vqueue','vivr','vsound','vroute','vtime','vring','vfollow','vblack','vout','unreached','vapi','billing','vbackup','settings','vai','vsurvey','vcrm','vagent','vbook','bookings','breport','bsurvey','aiconv','days','live','sys','usage','users','tenants','notices','account','creports','vvm','vsms','refs','file','aiops','opconn'].forEach(p=>is[p]=s.page===p);
   const qm=(c,q)=>!q||c.name.includes(q)||c.phoneRaw.includes(q.replace(/\s/g,''));
   const pill=(on)=>({bg:on?'#2E2F31':'#fff',fg:on?'#fff':'#3a3b3d',bd:on?'#2E2F31':'#e1e3dc'});
   const ops=OPS.map(o=>({id:o.id,label:o.name+' ('+o.ext+')'}));
