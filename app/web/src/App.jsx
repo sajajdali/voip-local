@@ -4419,8 +4419,8 @@ export default class App extends LiveApp {
  componentWillUnmount(){this.teardown();}
  play(id){this.playCall(id);}
  mkDests(s){
-  // book/booktrack must be listed so IVR keys with dest=book show the real label (not «—»)
-  // and can be changed; missing them left key 2 stuck on نوبت‌دهی مرکزی while the panel looked empty.
+  // Named booking destinations (Issabel custom_destination): IVR key → book:<id> → AGI with that doctor/office/section.
+  const bookDests = (s.bkgForm && s.bkgForm.doctors) || (s.bkgData && s.bkgData.settings && s.bkgData.settings.doctors) || [];
   return [
     ...s.vqs.map(q=>({id:'q:'+q.id,label:'صف '+q.name+' ('+q.num+')'})),
     ...s.rgroups.map(g=>({id:'rg:'+g.id,label:'گروه زنگ '+g.name+' ('+g.num+')'})),
@@ -4428,7 +4428,8 @@ export default class App extends LiveApp {
     ...s.tconds.map(t=>({id:'tc:'+t.id,label:'شرط زمانی: '+t.name})),
     ...s.exts.map(e=>({id:'e:'+e.n,label:'داخلی '+e.n+' – '+e.name})),
     ...s.snds.map(x=>({id:'ann:'+x.id,label:'پخش پیام «'+x.name+'» و قطع'})),
-    {id:'book',label:'نوبت‌دهی تلفنی (ثبت نوبت)'},
+    ...bookDests.map(d=>({id:'book:'+d.id,label:'اتصال به نوبت‌دهی: '+(d.name||d.id)})),
+    {id:'book',label:'نوبت‌دهی تلفنی (شناسه‌های پیش‌فرض)'},
     {id:'booktrack',label:'پیگیری نوبت'},
     {id:'vm',label:'صندوق پیام صوتی'},
     {id:'busy',label:'بوق اشغال'},

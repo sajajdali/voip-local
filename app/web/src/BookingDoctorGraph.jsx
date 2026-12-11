@@ -357,7 +357,7 @@ export default function BookingDoctorGraph({ value, onChange, onTest }) {
   const ivrs = value?.bookingIvrs || [];
   const rootIvrId = value?.rootIvrId || '';
   const [sel, setSel] = useState(null);
-  const [tab, setTab] = useState('doctors');
+  const [tab, setTab] = useState('dests');
   const [tests, setTests] = useState({});
 
   const patch = (p) => onChange?.({ sections, offices, doctors, bookingIvrs: ivrs, rootIvrId, ...p });
@@ -390,10 +390,10 @@ export default function BookingDoctorGraph({ value, onChange, onTest }) {
     if (!offices.length) { addOffice(); return; }
     const id = nid('doc_');
     patch({
-      doctors: [...doctors, { id, name: 'دکتر جدید', sectionId: sections[0].id, officeId: offices[0].id, doctorId: String(doctors.length + 1) }],
+      doctors: [...doctors, { id, name: 'مقصد نوبت جدید', sectionId: sections[0].id, officeId: offices[0].id, doctorId: String(doctors.length + 1) }],
     });
     setSel({ kind: 'doc', id });
-    setTab('doctors');
+    setTab('dests');
   };
   const addIvr = () => {
     const id = nid('bivr_');
@@ -428,24 +428,23 @@ export default function BookingDoctorGraph({ value, onChange, onTest }) {
   };
 
   const tabs = [
-    { id: 'graph', label: 'نمای اتصال' },
+    { id: 'dests', label: `مقاصد نوبت‌دهی (${fa(doctors.length)})` },
     { id: 'sections', label: `بخش‌ها (${fa(sections.length)})` },
     { id: 'offices', label: `مطب‌ها (${fa(offices.length)})` },
-    { id: 'doctors', label: `پزشکان (${fa(doctors.length)})` },
-    { id: 'ivrs', label: `IVRها (${fa(ivrs.length)})` },
+    { id: 'graph', label: 'درخت کمکی (اختیاری)' },
+    { id: 'ivrs', label: `IVR تودرتو (${fa(ivrs.length)})` },
   ];
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }} dir="rtl">
       <Card
-        title="تعریف بخش، مطب، پزشک و اتصال IVR"
-        sub="مثل کاتالوگ: بخش و مطب را با کد API بسازید، پزشک را با نام نمایشی به آن‌ها وصل کنید، بعد همان پزشک‌ها را در گراف IVR به کلیدها وصل کنید. روی هر مورد «تست» بزنید تا list_days سامانه نوبت با همان شناسه‌ها چک شود (فقط این مستأجر)."
+        title="مقاصد نوبت‌دهی (مثل custom destination)"
+        sub="هر مقصد یک برچسب دارد و به سه شناسه API وصل است (پزشک / مطب / بخش). در منوی IVR اصلی، کلید را روی «اتصال به نوبت‌دهی: …» بگذارید — همان قرارداد Issabel: custom_destination → AGI. پیکربندی فقط برای این مستأجر است."
         right={(
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button type="button" onClick={addSection} style={btnGhost}>＋ بخش</button>
             <button type="button" onClick={addOffice} style={btnGhost}>＋ مطب</button>
-            <button type="button" onClick={addDoctor} style={btnTeal}>＋ پزشک</button>
-            <button type="button" onClick={addIvr} style={btnGhost}>＋ IVR نام‌دار</button>
+            <button type="button" onClick={addDoctor} style={btnTeal}>＋ مقصد نوبت</button>
           </div>
         )}
       >
@@ -556,21 +555,22 @@ export default function BookingDoctorGraph({ value, onChange, onTest }) {
           </div>
         ) : null}
 
-        {tab === 'doctors' ? (
+        {tab === 'dests' ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div style={{ fontSize: 12, color: C.mute, lineHeight: 1.7 }}>
-              پزشک را اینجا تعریف کنید (نام نمایشی + بخش + مطب + شماره API). بعد در «نمای اتصال» همان نام را به کلید IVR وصل کنید.
+            <div style={{ fontSize: 12, color: C.mute, lineHeight: 1.7, background: C.blueSoft, border: '1px solid #C9D8EF', borderRadius: 12, padding: '10px 12px' }}>
+              بعد از ذخیره، در <b>تنظیمات → IVR</b> برای کلید موردنظر (مثلاً ۲) مقصد را بگذارید روی
+              {' '}<b>اتصال به نوبت‌دهی: …</b>. تماس مستقیم به AGI نوبت می‌رود با همان سه شناسه.
             </div>
-            {!doctors.length ? <div style={{ fontSize: 12, color: C.mute }}>مثال: دکتر زمانی — بخش جراحی، مطب اصلی، شماره پزشک ۶</div> : null}
+            {!doctors.length ? <div style={{ fontSize: 12, color: C.mute }}>مثال: «جراحی دکتر زمانی» — بخش ۱، مطب ۲، پزشک ۶</div> : null}
             {doctors.map((d) => {
               const tr = tests['doctor:' + d.id];
               const sec = sections.find((s) => s.id === d.sectionId);
               const off = offices.find((o) => o.id === d.officeId);
               return (
                 <div key={d.id} style={{ display: 'flex', flexDirection: 'column', gap: 10, border: `1px solid ${C.line}`, borderRadius: 14, padding: 12, background: sel?.id === d.id ? C.tealSoft : '#fff' }}>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 1fr 1fr', gap: 10 }}>
-                    <label style={labelSt}>نام نمایشی
-                      <input style={field} value={d.name} onChange={(e) => updDoc(d.id, { name: e.target.value })} placeholder="دکتر زمانی" />
+                  <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr 1fr', gap: 10 }}>
+                    <label style={labelSt}>برچسب مقصد (مثل custom destination)
+                      <input style={field} value={d.name} onChange={(e) => updDoc(d.id, { name: e.target.value })} placeholder="جراحی دکتر زمانی" />
                     </label>
                     <label style={labelSt}>بخش
                       <select style={field} value={d.sectionId} onChange={(e) => updDoc(d.id, { sectionId: e.target.value })}>
@@ -593,7 +593,8 @@ export default function BookingDoctorGraph({ value, onChange, onTest }) {
                     <button type="button" onClick={() => delDoc(d.id)} style={btnDanger}>حذف</button>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 11, color: C.mute }}>
-                    <span>ارسال به API: بخش={fa(sec?.apiId || '—')} · مطب={fa(off?.apiId || '—')} · پزشک={fa(d.doctorId || '—')}</span>
+                    <span style={{ fontFamily: 'ui-monospace, monospace', direction: 'ltr' }}>book:{d.id}</span>
+                    <span>→ API: پزشک={fa(d.doctorId || '—')} · مطب={fa(off?.apiId || '—')} · بخش={fa(sec?.apiId || '—')}</span>
                     <TestBadge result={tr} />
                   </div>
                 </div>

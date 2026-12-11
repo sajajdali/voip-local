@@ -92,8 +92,13 @@ export function destTarget(dest: string, cfg: VoipConfig): string {
     case 'ann': return cfg.snds.some(x => x.id === id) ? `cc-ann,${sid(id)},1` : 'cc-hang,s,1';
     // AI receptionist; while it is switched off, calls take its fallback destination
     case 'ai': return cfg.aiagent?.enabled ? 'cc-ai,s,1' : cfg.aiagent?.fallback && cfg.aiagent.fallback !== 'ai' ? destTarget(cfg.aiagent.fallback, cfg) : 'cc-vm,s,1';
-    // phone booking line (key 2 / key 3 of the old menu); while it is off, calls take its fallback destination
-    case 'book': return cfg.booking?.enabled ? 'cc-book,s,1' : bookingFallback(cfg);
+    // phone booking (Issabel-style custom destination → AGI):
+    //   book            → default ids from booking settings
+    //   book:<destId>   → named destination (doctor+office+section) chosen in the main IVR
+    case 'book':
+      if (!cfg.booking?.enabled) return bookingFallback(cfg);
+      if (id) return `cc-book-pick,${sid(id)},1`;
+      return 'cc-book,s,1';
     case 'booktrack': return cfg.booking?.enabled ? 'cc-book,track,1' : bookingFallback(cfg);
     default: return 'cc-hang,s,1';
   }
@@ -101,7 +106,9 @@ export function destTarget(dest: string, cfg: VoipConfig): string {
 
 const bookingDest = (cfg: VoipConfig, key: 'fallback' | 'backDest') => {
   const f = String(cfg.booking?.[key] || '');
-  return f && f !== 'book' && f !== 'booktrack' ? destTarget(f, cfg) : 'cc-hang,s,1';
+  // avoid loops back into booking
+  if (!f || f === 'book' || f === 'booktrack' || f.startsWith('book:')) return 'cc-hang,s,1';
+  return destTarget(f, cfg);
 };
 const bookingFallback = (cfg: VoipConfig) => bookingDest(cfg, 'fallback');
 
@@ -687,6 +694,13 @@ function dialplan(cfg: VoipConfig, opts: { hookUrl: string; hookSecret: string }
     ` same => n(fail),Goto(${bookingFallback(cfg)})`,
   ];
   X('cc-book', [...bookEntry('s', 'booking', 'نوبت‌دهی تلفنی'), ...bookEntry('track', 'track', 'پیگیری نوبت')]);
+  // Named booking destination from main IVR (book:<id>): stash id for AGI, then same booking script.
+  // AGI reads BOOK_DEST + CC_TENANT and applies that destination's doctor/office/section ids (custom_destination contract).
+  X('cc-book-pick', [
+    'exten => _[A-Za-z0-9_-].,1,Set(__BOOK_DEST=${EXTEN})',
+    ' same => n,Set(__CC_QUEUE=نوبت‌دهی تلفنی)',
+    ' same => n,Goto(cc-book,s,1)',
+  ]);
   // reminder / cancellation calls queued as call files by the booking system (POST /api/booking/remind)
   X('cc-book-call', [
     'exten => remind,1,Answer()', ' same => n,Wait(1)', ' same => n,AGI(agi://127.0.0.1:4573/remind)', ' same => n,Hangup()',

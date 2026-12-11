@@ -402,11 +402,24 @@ describe('dialplan', () => {
     assert.match(e, /"\$\{BOOK_RESULT\}"="back"\]\?cc-ivr-main,s,1\)/);
     assert.match(e, /n\(fail\),Goto\(cc-queue-q1,s,1\)/);
     assert.match(e, /\[cc-book-call\]\nexten => remind,1,Answer\(\)/);
+    assert.match(e, /\[cc-book-pick\]\nexten => _\[A-Za-z0-9_-\]\.,1,Set\(__BOOK_DEST=\$\{EXTEN\}\)/);
+  });
+
+  it('maps named booking destinations book:<id> like custom_destination → AGI', () => {
+    const cfg = { ...base(), booking: { enabled: true, code: '*643', trackCode: '*644', fallback: 'q:q1' } };
+    assert.equal(destTarget('book', cfg), 'cc-book,s,1');
+    assert.equal(destTarget('book:doc_zamani', cfg), 'cc-book-pick,doc_zamani,1');
+    const e = ext({
+      ...cfg,
+      ivrs: [{ id: 'main', name: 'Main', opts: [{ k: '2', label: 'جراحی زمانی', dest: 'book:doc_zamani' }] }],
+    });
+    assert.match(e, /Goto\(cc-book-pick,doc_zamani,1\)/);
   });
 
   it('sends calls to the fallback while the line is off, and drops the codes', () => {
     const cfg = { ...base(), booking: { enabled: false, code: '*643', trackCode: '*644', fallback: 'vm' } };
     assert.equal(destTarget('book', cfg), 'cc-vm,s,1');
+    assert.equal(destTarget('book:doc_zamani', cfg), 'cc-vm,s,1');
     assert.equal(destTarget('booktrack', cfg), 'cc-vm,s,1');
     assert.doesNotMatch(ext(cfg), /exten => \*64[34]/);
     assert.equal(destTarget('book', { ...base(), booking: { enabled: false } }), 'cc-hang,s,1');
@@ -495,5 +508,23 @@ describe('per-tenant doctor / IVR graph', () => {
     assert.equal(c.s.kind, '1');
     assert.deepEqual(calls.store[0], ['09121234567', '6', T[0][0], '1111111111']);
     assert.ok(c.st.steps.some(x => x.s === 'doctor' && String(x.v || '').includes('d=6')));
+  });
+
+  it('BOOK_DEST from dialplan book:<id> applies destination ids without nested IVR keys', async () => {
+    const g = sample();
+    // No IVR digit for doctor pick — treated=2, time=1, national, confirm, survey
+    const ch = new FakeChan(['2', '1', '1111111111', '1', '5']);
+    const { api, calls } = fakeApi({
+      freeTimes: async () => ({ doctor: '6', settingId: '3', days: T }),
+    });
+    const c = ctx(ch, api, S(g));
+    c.bookDest = 'docZ';
+    await runBooking(c);
+    assert.equal(c.st.result, 'booked');
+    assert.equal(c.s.doctorId, '6');
+    assert.equal(c.s.placeId, '2');
+    assert.equal(c.s.kind, '1');
+    assert.deepEqual(calls.store[0], ['09121234567', '6', T[0][0], '1111111111']);
+    assert.ok(c.st.steps.some(x => x.s === 'doctor' && (String(x.v || '').includes('دکتر زمانی') || String(x.v || '').includes('d=6'))));
   });
 });

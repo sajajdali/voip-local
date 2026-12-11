@@ -500,7 +500,11 @@ class Back extends Error {}
 /** An API answer as one timeline value («ok 85504499», «fail #1: …»). */
 const ans = (r: Answer) => (r.ok ? 'ok' + (r.code ? ' ' + r.code : '') : 'fail' + (r.errorCode != null ? ' #' + r.errorCode : '') + (r.message ? ': ' + r.message.trim() : ''));
 
-export interface FlowCtx { ch: AgiChan; s: BookingSettings; api: BookingApiLike; st: FlowState; dir?: string; recDir?: string }
+export interface FlowCtx {
+  ch: AgiChan; s: BookingSettings; api: BookingApiLike; st: FlowState; dir?: string; recDir?: string;
+  /** Named destination id from dialplan `book:<id>` → Set(BOOK_DEST) (Issabel custom_destination). */
+  bookDest?: string;
+}
 
 function tools({ ch, s, st, dir = BOOKING_SOUNDS }: FlowCtx) {
   const file = (f: string) => path.posix.join(dir, f);
@@ -585,6 +589,13 @@ export async function pickDoctorFromGraph(ctx: FlowCtx): Promise<string | null> 
   return null;
 }
 
+/** Apply a named booking destination (Issabel custom_destination equivalent) onto the call settings. */
+export function applyBookingDestination(s: BookingSettings, destLocalId: string): BookingSettings | null {
+  const ids = doctorApiIds(s, destLocalId);
+  if (!ids) return null;
+  return { ...s, doctorId: ids.doctorId, placeId: ids.placeId, kind: ids.kind };
+}
+
 export async function runBooking(ctx: FlowCtx) {
   const { st, ch } = ctx;
   const { play, step, ask, call } = tools(ctx);
@@ -592,12 +603,15 @@ export async function runBooking(ctx: FlowCtx) {
 
   await finish(ctx, async () => {
     st.kind = 'book';
-    // Per-tenant doctor graph: walk named IVRs until a doctor node supplies section/office/doctor ids
-    const picked = await pickDoctorFromGraph(ctx);
+    // Primary path: IVR key → dest book:<id> → dialplan Sets BOOK_DEST → AGI applies the three API ids
+    let picked: string | null = word(ctx.bookDest) || null;
+    if (!picked) {
+      // Optional: nested booking IVRs if configured (legacy graph; not the main IVR path)
+      picked = await pickDoctorFromGraph(ctx);
+    }
     if (picked) {
-      const next = applyDoctorIds(ctx.s, picked);
+      const next = applyBookingDestination(ctx.s, picked) || applyDoctorIds(ctx.s, picked);
       ctx.s = next;
-      // Refresh real API client with the doctor node's three ids; keep injected mocks in tests
       if (ctx.api instanceof BookingApi) ctx.api = new BookingApi(next);
       const ids = doctorApiIds(next, picked);
       if (ids) step('doctor', undefined, `${ids.name} · d=${ids.doctorId} o=${ids.placeId} s=${ids.kind}`);
@@ -923,8 +937,9 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
     }
     const s = await this.settings(resolvedTenant);
     const script = String(ch.vars.network_script || '').replace(/\/.*$/, '');
-    const st: FlowState = { kind: 'none', result: 'hangup', offered: 0, steps: [{ s: 'start', v: script, t: 0 }], t0 };
-    const ctx: FlowCtx = { ch, s, api: new BookingApi(s), st, recDir: env.monitorDir };
+    const bookDest = word(await v('BOOK_DEST'));
+    const st: FlowState = { kind: 'none', result: 'hangup', offered: 0, steps: [{ s: 'start', v: script + (bookDest ? ' dest=' + bookDest : ''), t: 0 }], t0 };
+    const ctx: FlowCtx = { ch, s, api: new BookingApi(s), st, recDir: env.monitorDir, bookDest: bookDest || undefined };
     if (!s.enabled) st.result = 'disabled';
     else {
       try {
