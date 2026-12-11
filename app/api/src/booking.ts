@@ -716,7 +716,7 @@ export async function runBooking(ctx: FlowCtx) {
     const ft = await call('apiTimes', () => api.freeTimes(), r => (r ? r.days.reduce((a, d) => a + d.length, 0) + ' times · doctor ' + r.doctor : 'no schedule'));
     if (!ft || !ft.days.length) { st.result = 'no_slots'; await play(MSG.noTimes); return; }
     st.doctor = ft.doctor;
-    await play(MSG.firstVisit);
+    // Skip former test intro (mata/amiri_first_visit).
     // the first free time; 2 = the next time (on to the next day after the last), 3 = the next day, * = main menu
     let day = 0, idx = 0, bad = 0;
     for (;;) {

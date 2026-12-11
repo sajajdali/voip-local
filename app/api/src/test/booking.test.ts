@@ -145,7 +145,7 @@ describe('booking (key 2)', () => {
     assert.equal(c.st.survey, 5);
     assert.deepEqual(calls.store[0], ['09121234567', '4', T[0][1], '1111111111']);
     assert.deepEqual(ch.asked, [MSG.treated, MSG.chooseTime, MSG.chooseTime, MSG.codeMeli, MSG.mobileConfirm, MSG.survey]);
-    assert.ok(ch.heard.includes(MSG.firstVisit));
+    assert.ok(!ch.heard.includes(MSG.firstVisit));
     assert.ok(ch.heard.includes(MSG.mobileAuto));
     const yc = ch.heard.indexOf(MSG.yourCode);
     assert.deepEqual(ch.heard.slice(yc, yc + 9), [MSG.yourCode, ...sayCode('85504499'), MSG.forDay]);
