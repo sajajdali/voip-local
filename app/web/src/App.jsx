@@ -996,30 +996,31 @@ class LiveApp extends React.Component {
     } catch (e) { this.toast('بارگذاری تنظیمات نوبت‌دهی ناموفق بود: ' + e.message); }
   }
 
-  /** Current askNationalCode for an IVR dest (`book` or `book:<id>`). */
-  bookAskNational(dest, s = this.state) {
+  /** Current AGI boolean option for an IVR dest (`book` or `book:<id>`). Default true. */
+  bookAgiOpt(dest, key, s = this.state) {
     const f = s.bkgForm || (s.bkgData && s.bkgData.settings) || {};
-    if (!dest || dest === 'book') return f.askNationalCode !== false;
+    if (!dest || dest === 'book') return f[key] !== false;
     if (String(dest).startsWith('book:')) {
       const id = String(dest).slice(5);
       const docs = (f.doctors || this.bookDestRows(s) || []);
       const hit = docs.find(d => d.id === id);
-      if (hit) return hit.askNationalCode !== false;
+      if (hit) return hit[key] !== false;
     }
     return true;
   }
+  bookAskNational(dest, s = this.state) { return this.bookAgiOpt(dest, 'askNationalCode', s); }
 
   /** Persist AGI option from IVR booking connection panel. */
-  async setBookAskNational(dest, on) {
+  async setBookAgiOpt(dest, key, on) {
     const s = this.state;
     const base = s.bkgForm || (s.bkgData && s.bkgData.settings) || {};
     let next;
     if (!dest || dest === 'book') {
-      next = { ...base, askNationalCode: !!on, pass: base.pass || '' };
+      next = { ...base, [key]: !!on, pass: base.pass || '' };
     } else if (String(dest).startsWith('book:')) {
       const id = String(dest).slice(5);
       const doctors = (base.doctors || this.bookDestRows(s) || []).map(d => (
-        d.id === id ? { ...d, askNationalCode: !!on } : d
+        d.id === id ? { ...d, [key]: !!on } : d
       ));
       next = { ...base, doctors, pass: base.pass || '' };
     } else return;
@@ -1031,13 +1032,14 @@ class LiveApp extends React.Component {
         bkgForm: { ...next, ...r, pass: '' },
       }));
     } catch (e) {
-      this.toast('ذخیره گزینه کد ملی ناموفق بود: ' + e.message);
+      this.toast('ذخیره گزینه AGI ناموفق بود: ' + e.message);
     }
   }
+  setBookAskNational(dest, on) { return this.setBookAgiOpt(dest, 'askNationalCode', on); }
 
   bookingVals(s) {
     const d = s.bkgData, st = d ? d.status : null;
-    const f = s.bkgForm || { enabled: false, code: '*643', trackCode: '*644', baseUrl: '', user: '', pass: '', apiTimeout: 12, doctorId: '4', placeId: '1', kind: '1', askTreated: true, askNationalCode: true, allowCancel: true, survey: true, surveyMaxSec: 30, digitTimeout: 6, retries: 3, backDest: '', fallback: '', reminders: false, remindRetries: 2, remindRetryMin: 60, remindRing: 60, sections: [], offices: [], physicians: [], doctors: [], bookingIvrs: [], rootIvrId: '' };
+    const f = s.bkgForm || { enabled: false, code: '*643', trackCode: '*644', baseUrl: '', user: '', pass: '', apiTimeout: 12, doctorId: '4', placeId: '1', kind: '1', askTreated: false, askNationalCode: true, allowCancel: true, survey: true, surveyMaxSec: 30, digitTimeout: 6, retries: 3, backDest: '', fallback: '', reminders: false, remindRetries: 2, remindRetryMin: 60, remindRing: 60, sections: [], offices: [], physicians: [], doctors: [], bookingIvrs: [], rootIvrId: '' };
     const setF = o => this.setState({ bkgForm: { ...f, ...o } });
     const NUM = ['apiTimeout', 'surveyMaxSec', 'digitTimeout', 'retries', 'remindRetries', 'remindRetryMin', 'remindRing'];
     const fa = n => (+n || 0).toLocaleString('fa-IR');
@@ -1061,7 +1063,6 @@ class LiveApp extends React.Component {
     return { bk2: {
       f, onT: tg(f.enabled), onLabel: f.enabled ? 'فعال' : 'غیرفعال', tog: () => setF({ enabled: !f.enabled }),
       set: Object.fromEntries(Object.keys(f).map(k => [k, e => setF({ [k]: NUM.includes(k) ? (parseInt(e.target.value, 10) || 0) : e.target.value })])),
-      treatedT: tg(f.askTreated !== false), togTreated: () => setF({ askTreated: f.askTreated === false }),
       nationalT: tg(f.askNationalCode !== false), togNational: () => setF({ askNationalCode: f.askNationalCode === false }),
       cancelT: tg(f.allowCancel !== false), togCancel: () => setF({ allowCancel: f.allowCancel === false }),
       surveyT: tg(f.survey !== false), togSurvey: () => setF({ survey: f.survey === false }),

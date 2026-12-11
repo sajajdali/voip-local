@@ -8399,15 +8399,6 @@ export default function AppView({ vm }) {
                 <div style={{fontWeight: "700", fontSize: "15px"}}>{"سناریوی تماس"}</div>
                 <div style={{display: "flex", alignItems: "center", gap: "12px", border: "1px solid #E3E8EF", borderRadius: "14px", padding: "12px 14px"}}>
                   <div style={{flex: "1"}}>
-                    <div style={{fontSize: "13px", fontWeight: "700"}}>{"سؤال «قبلاً توسط دکتر درمان شده‌اید؟»"}</div>
-                    <div style={{fontSize: "11px", color: "#7A889C", marginTop: "2px", lineHeight: "1.7"}}>{"کلید ۱: لینک اپلیکیشن ماتا پیامک می‌شود؛ کلید ۲: ثبت نوبت ویزیت اول"}</div>
-                  </div>
-                  <button onClick={vm.bk2?.togTreated} style={{width: "42px", height: "24px", borderRadius: "99px", border: "none", background: vm.bk2?.treatedT?.bg, display: "flex", justifyContent: vm.bk2?.treatedT?.j, alignItems: "center", padding: "3px", cursor: "pointer", flexShrink: "0"}}>
-                    <span style={{width: "18px", height: "18px", borderRadius: "50%", background: "#fff", boxShadow: "0 1px 3px rgba(0,0,0,.25)"}} />
-                  </button>
-                </div>
-                <div style={{display: "flex", alignItems: "center", gap: "12px", border: "1px solid #E3E8EF", borderRadius: "14px", padding: "12px 14px"}}>
-                  <div style={{flex: "1"}}>
                     <div style={{fontSize: "13px", fontWeight: "700"}}>{"آیا می‌خواهید کد ملی پرسیده شود؟"}</div>
                     <div style={{fontSize: "11px", color: "#7A889C", marginTop: "2px", lineHeight: "1.7"}}>{"پیش‌فرض برای مقصد «شناسه‌های پیش‌فرض»؛ مقاصد نام‌دار می‌توانند جداگانه در IVR یا مقاصد نوبت تنظیم شوند"}</div>
                   </div>

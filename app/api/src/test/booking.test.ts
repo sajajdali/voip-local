@@ -114,7 +114,8 @@ function fakeApi(o: Partial<BookingApiLike> = {}) {
   return { api, calls };
 }
 
-const S = (o: Partial<BookingSettings> = {}): BookingSettings => ({ ...BOOKING_DEFAULTS, enabled: true, ...o });
+// Tests still exercise the treated prompt when enabled; production save forces askTreated off.
+const S = (o: Partial<BookingSettings> = {}): BookingSettings => ({ ...BOOKING_DEFAULTS, enabled: true, askTreated: true, ...o });
 const fresh = (): FlowState => ({ kind: 'none', result: 'hangup', offered: 0, steps: [] });
 const ctx = (ch: AgiChan, api: BookingApiLike, s = S(), st = fresh()): FlowCtx => ({ ch, s, api, st, dir: DIR, recDir: '/mon' });
 
