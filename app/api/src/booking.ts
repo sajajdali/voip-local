@@ -1001,17 +1001,59 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
     return { ...this.publicView(next), applied };
   }
 
-  /** «تست اتصال»: the free times exactly as a call asks for them (tenant-scoped when logged in as tenant). */
-  async test(tenantId?: string | null, doctorLocalId?: string) {
+  /**
+   * Probe appointment API with list_days (same as a live call).
+   * Accepts a defined doctor, or a بخش/مطب catalog id (fills the matching API field; other ids from a linked doctor or tenant defaults).
+   */
+  async test(tenantId?: string | null, opts?: string | {
+    doctorLocalId?: string;
+    sectionLocalId?: string;
+    officeLocalId?: string;
+  }) {
+    const o = typeof opts === 'string' ? { doctorLocalId: opts } : (opts || {});
     let s = await this.settings(tenantId);
-    if (doctorLocalId) s = applyDoctorIds(s, doctorLocalId);
+    const label = { scope: 'defaults' as string, name: '' };
+
+    if (o.doctorLocalId) {
+      const ids = doctorApiIds(s, o.doctorLocalId);
+      if (!ids) {
+        return { ok: false, ms: 0, error: 'پزشک تعریف‌شده پیدا نشد یا بخش/مطب آن ناقص است', using: { doctorId: s.doctorId, placeId: s.placeId, kind: s.kind }, scope: 'doctor' };
+      }
+      s = { ...s, doctorId: ids.doctorId, placeId: ids.placeId, kind: ids.kind };
+      label.scope = 'doctor';
+      label.name = ids.name;
+    } else if (o.sectionLocalId) {
+      const sec = (s.sections || []).find(x => x.id === o.sectionLocalId);
+      if (!sec) return { ok: false, ms: 0, error: 'بخش پیدا نشد', using: { doctorId: s.doctorId, placeId: s.placeId, kind: s.kind }, scope: 'section' };
+      const linked = (s.doctors || []).find(d => d.sectionId === sec.id);
+      if (linked) s = applyDoctorIds(s, linked.id);
+      s = { ...s, kind: word(sec.apiId) || s.kind };
+      label.scope = 'section';
+      label.name = sec.label;
+    } else if (o.officeLocalId) {
+      const off = (s.offices || []).find(x => x.id === o.officeLocalId);
+      if (!off) return { ok: false, ms: 0, error: 'مطب پیدا نشد', using: { doctorId: s.doctorId, placeId: s.placeId, kind: s.kind }, scope: 'office' };
+      const linked = (s.doctors || []).find(d => d.officeId === off.id);
+      if (linked) s = applyDoctorIds(s, linked.id);
+      s = { ...s, placeId: word(off.apiId) || s.placeId };
+      label.scope = 'office';
+      label.name = off.label;
+    }
+
+    const using = { doctorId: s.doctorId, placeId: s.placeId, kind: s.kind };
     const t0 = Date.now();
     try {
       const ft = await new BookingApi(s).freeTimes();
-      if (!ft) return { ok: true, ms: Date.now() - t0, count: 0, days: 0, times: [], using: { doctorId: s.doctorId, placeId: s.placeId, kind: s.kind } };
+      if (!ft) return { ok: true, ms: Date.now() - t0, count: 0, days: 0, times: [], using, scope: label.scope, name: label.name };
       const fmt = (t: number) => { const d = new Date(t * 1000); return jalaliDate(d) + ' ' + hhmm(d); };
-      return { ok: true, ms: Date.now() - t0, doctor: ft.doctor, days: ft.days.length, count: ft.days.reduce((a, d) => a + d.length, 0), times: ft.days.flat().slice(0, 4).map(fmt), using: { doctorId: s.doctorId, placeId: s.placeId, kind: s.kind } };
-    } catch (e) { return { ok: false, ms: Date.now() - t0, error: (e as Error).message, using: { doctorId: s.doctorId, placeId: s.placeId, kind: s.kind } }; }
+      return {
+        ok: true, ms: Date.now() - t0, doctor: ft.doctor, days: ft.days.length,
+        count: ft.days.reduce((a, d) => a + d.length, 0), times: ft.days.flat().slice(0, 4).map(fmt),
+        using, scope: label.scope, name: label.name,
+      };
+    } catch (e) {
+      return { ok: false, ms: Date.now() - t0, error: (e as Error).message, using, scope: label.scope, name: label.name };
+    }
   }
 
   /** The booking system asks for a reminder / cancellation call (instead of SSH to Issabel and cal_fire.php). */
@@ -1072,7 +1114,13 @@ export class BookingController {
 
   @Perm('vbook', 'edit')
   @Post('test')
-  test(@Body() b: any, @CurrentUser() me: Me) { return this.booking.test(me.tenantId, b?.doctorLocalId ? String(b.doctorLocalId) : undefined); }
+  test(@Body() b: any, @CurrentUser() me: Me) {
+    return this.booking.test(me.tenantId, {
+      doctorLocalId: b?.doctorLocalId ? String(b.doctorLocalId) : undefined,
+      sectionLocalId: b?.sectionLocalId ? String(b.sectionLocalId) : undefined,
+      officeLocalId: b?.officeLocalId ? String(b.officeLocalId) : undefined,
+    });
+  }
 
   /** Called by the booking system (token in X-Booking-Token); queues the reminder / cancellation call. */
   @Public()

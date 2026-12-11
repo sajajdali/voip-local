@@ -53,25 +53,62 @@ function Card({ title, sub, children, right }) {
   );
 }
 
-function DocChip({ d, sections, offices, active, onClick }) {
-  const sec = (sections || []).find((s) => s.id === d.sectionId);
-  const off = (offices || []).find((o) => o.id === d.officeId);
+function TestBadge({ result }) {
+  if (!result) return null;
+  if (result.busy) {
+    return <span style={{ fontSize: 11, fontWeight: 700, color: C.mute }}>در حال تست…</span>;
+  }
+  if (result.ok) {
+    const n = result.count != null ? ` · ${fa(result.count)} نوبت` : '';
+    return <span style={{ fontSize: 11, fontWeight: 800, color: '#3d6a0c', background: '#eaf4dc', border: '1px solid #cfe3b0', padding: '3px 8px', borderRadius: 999 }}>OK{n}</span>;
+  }
+  return <span style={{ fontSize: 11, fontWeight: 800, color: C.danger, background: '#fdeceb', border: '1px solid #f5c2bd', padding: '3px 8px', borderRadius: 999, maxWidth: 280, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={result.error || 'ناموفق'}>ناموفق{result.error ? `: ${result.error}` : ''}</span>;
+}
+
+function TestBtn({ onClick, busy }) {
   return (
     <button
       type="button"
-      onClick={onClick}
+      disabled={!!busy}
+      onClick={(e) => { e.stopPropagation(); onClick?.(); }}
+      style={{ ...btnGhost, color: C.blue, opacity: busy ? 0.6 : 1, whiteSpace: 'nowrap' }}
+    >
+      {busy ? '…' : 'تست'}
+    </button>
+  );
+}
+
+function DocChip({ d, sections, offices, active, onClick, onTest, testResult }) {
+  const sec = (sections || []).find((s) => s.id === d.sectionId);
+  const off = (offices || []).find((o) => o.id === d.officeId);
+  return (
+    <div
       style={{
-        display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2,
-        textAlign: 'right', border: `1px solid ${active ? C.teal : '#C7E6E3'}`,
+        display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 8,
+        border: `1px solid ${active ? C.teal : '#C7E6E3'}`,
         background: active ? C.tealSoft : '#fff', borderRadius: 12, padding: '10px 12px',
-        cursor: 'pointer', fontFamily: 'inherit', minWidth: 180, maxWidth: 280,
+        minWidth: 200, maxWidth: 320,
         boxShadow: '0 4px 14px -8px rgba(11,37,69,.18)',
       }}
     >
-      <span style={{ fontSize: 13, fontWeight: 800, color: C.navy }}>{d.name}</span>
-      <span style={{ fontSize: 11, color: C.mute }}>{sec?.label || '—'} · {off?.label || '—'}</span>
-      <span style={{ fontSize: 11, fontWeight: 700, color: C.tealDeep }}>پزشک {fa(d.doctorId)}</span>
-    </button>
+      <button
+        type="button"
+        onClick={onClick}
+        style={{
+          display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2,
+          textAlign: 'right', border: 'none', background: 'transparent', padding: 0,
+          cursor: 'pointer', fontFamily: 'inherit',
+        }}
+      >
+        <span style={{ fontSize: 13, fontWeight: 800, color: C.navy }}>{d.name}</span>
+        <span style={{ fontSize: 11, color: C.mute }}>{sec?.label || '—'} · {off?.label || '—'}</span>
+        <span style={{ fontSize: 11, fontWeight: 700, color: C.tealDeep }}>پزشک {fa(d.doctorId)} · بخش {fa(sec?.apiId || '—')} · مطب {fa(off?.apiId || '—')}</span>
+      </button>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <TestBtn busy={testResult?.busy} onClick={() => onTest?.(d.id)} />
+        <TestBadge result={testResult} />
+      </div>
+    </div>
   );
 }
 
@@ -79,7 +116,7 @@ function DocChip({ d, sections, offices, active, onClick }) {
  * Usable tree flow: IVR → key badge → next IVR or doctor.
  * Nested under each option — no crossing edges, spaced, editable destinations.
  */
-function GraphCanvas({ sections, offices, doctors, ivrs, rootIvrId, sel, onSelect, onSetOptDest, onAddOpt, onDelOpt }) {
+function GraphCanvas({ sections, offices, doctors, ivrs, rootIvrId, sel, onSelect, onSetOptDest, onAddOpt, onDelOpt, onTestDoctor, testResults }) {
   const ivrBy = useMemo(() => Object.fromEntries((ivrs || []).map((i) => [i.id, i])), [ivrs]);
   const docBy = useMemo(() => Object.fromEntries((doctors || []).map((d) => [d.id, d])), [doctors]);
 
@@ -209,14 +246,16 @@ function GraphCanvas({ sections, offices, doctors, ivrs, rootIvrId, sel, onSelec
                           <button type="button" onClick={(e) => { e.stopPropagation(); onDelOpt?.(ivrId, idx); }} style={{ ...btnGhost, color: C.danger, padding: '9px 12px', marginBottom: 1 }} title="حذف کلید">حذف</button>
                         </div>
                         {destDoc ? (
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                            <span style={{ fontSize: 12, fontWeight: 800, color: C.teal }}>← می‌رود به</span>
+                          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap' }}>
+                            <span style={{ fontSize: 12, fontWeight: 800, color: C.teal, marginTop: 12 }}>← می‌رود به</span>
                             <DocChip
                               d={destDoc}
                               sections={sections}
                               offices={offices}
                               active={sel?.kind === 'doc' && sel?.id === destDoc.id}
                               onClick={(e) => { e.stopPropagation(); onSelect?.({ kind: 'doc', id: destDoc.id }); }}
+                              onTest={onTestDoctor}
+                              testResult={testResults?.['doctor:' + destDoc.id]}
                             />
                           </div>
                         ) : null}
@@ -298,6 +337,8 @@ function GraphCanvas({ sections, offices, doctors, ivrs, rootIvrId, sel, onSelec
               offices={offices}
               active={sel?.kind === 'doc' && sel?.id === d.id}
               onClick={() => onSelect?.({ kind: 'doc', id: d.id })}
+              onTest={onTestDoctor}
+              testResult={testResults?.['doctor:' + d.id]}
             />
           ))}
         </div>
@@ -309,16 +350,28 @@ function GraphCanvas({ sections, offices, doctors, ivrs, rootIvrId, sel, onSelec
 /**
  * Per-tenant doctors / sections / offices / named booking IVRs + RTL connection graph.
  */
-export default function BookingDoctorGraph({ value, onChange, onTestDoctor }) {
+export default function BookingDoctorGraph({ value, onChange, onTest }) {
   const sections = value?.sections || [];
   const offices = value?.offices || [];
   const doctors = value?.doctors || [];
   const ivrs = value?.bookingIvrs || [];
   const rootIvrId = value?.rootIvrId || '';
   const [sel, setSel] = useState(null);
-  const [tab, setTab] = useState('graph');
+  const [tab, setTab] = useState('doctors');
+  const [tests, setTests] = useState({});
 
   const patch = (p) => onChange?.({ sections, offices, doctors, bookingIvrs: ivrs, rootIvrId, ...p });
+
+  const runTest = async (scope, id) => {
+    const key = scope + ':' + id;
+    setTests((t) => ({ ...t, [key]: { ...(t[key] || {}), busy: true } }));
+    try {
+      const r = await onTest?.({ scope, id });
+      setTests((t) => ({ ...t, [key]: { busy: false, ok: !!r?.ok, error: r?.error, count: r?.count, using: r?.using } }));
+    } catch (e) {
+      setTests((t) => ({ ...t, [key]: { busy: false, ok: false, error: e?.message || String(e) } }));
+    }
+  };
 
   const addSection = () => {
     const id = nid('sec_');
@@ -385,14 +438,14 @@ export default function BookingDoctorGraph({ value, onChange, onTestDoctor }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }} dir="rtl">
       <Card
-        title="پزشکان، بخش‌ها، مطب‌ها و گراف IVR نوبت‌دهی"
-        sub="پیکربندی فقط برای همین مستأجر ذخیره می‌شود. بخش و مطب را مثل کاتالوگ تعریف کنید؛ پزشک به آن‌ها وصل می‌شود و در تماس سه شناسه API از همان گره خوانده می‌شود."
+        title="تعریف بخش، مطب، پزشک و اتصال IVR"
+        sub="مثل کاتالوگ: بخش و مطب را با کد API بسازید، پزشک را با نام نمایشی به آن‌ها وصل کنید، بعد همان پزشک‌ها را در گراف IVR به کلیدها وصل کنید. روی هر مورد «تست» بزنید تا list_days سامانه نوبت با همان شناسه‌ها چک شود (فقط این مستأجر)."
         right={(
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button type="button" onClick={addSection} style={btnGhost}>＋ بخش</button>
             <button type="button" onClick={addOffice} style={btnGhost}>＋ مطب</button>
-            <button type="button" onClick={addDoctor} style={btnGhost}>＋ پزشک</button>
-            <button type="button" onClick={addIvr} style={btnTeal}>＋ IVR نام‌دار</button>
+            <button type="button" onClick={addDoctor} style={btnTeal}>＋ پزشک</button>
+            <button type="button" onClick={addIvr} style={btnGhost}>＋ IVR نام‌دار</button>
           </div>
         )}
       >
@@ -450,72 +503,102 @@ export default function BookingDoctorGraph({ value, onChange, onTestDoctor }) {
               if (!iv) return;
               updIvr(ivrId, { opts: (iv.opts || []).filter((_, i) => i !== idx) });
             }}
+            onTestDoctor={(id) => runTest('doctor', id)}
+            testResults={tests}
           />
         ) : null}
 
         {tab === 'sections' ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {!sections.length ? <div style={{ fontSize: 12, color: C.mute }}>مثال: برچسب «جراحی»، کد API بخش = ۱</div> : null}
-            {sections.map((s) => (
-              <div key={s.id} style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr auto', gap: 10, alignItems: 'end', border: `1px solid ${C.line}`, borderRadius: 14, padding: 12, background: sel?.id === s.id ? C.soft : '#fff' }}>
-                <label style={labelSt}>برچسب بخش
-                  <input style={field} value={s.label} onChange={(e) => updSec(s.id, { label: e.target.value })} placeholder="جراحی" />
-                </label>
-                <label style={labelSt}>کد بخش برای API (kind)
-                  <input style={{ ...field, direction: 'ltr', textAlign: 'left' }} value={s.apiId} onChange={(e) => updSec(s.id, { apiId: e.target.value })} placeholder="1" />
-                </label>
-                <button type="button" onClick={() => delSec(s.id)} style={btnDanger}>حذف</button>
-              </div>
-            ))}
+            {!sections.length ? <div style={{ fontSize: 12, color: C.mute }}>مثال: برچسب «جراحی»، کد API بخش = ۱ — سپس پزشک را به این بخش وصل کنید</div> : null}
+            {sections.map((s) => {
+              const tr = tests['section:' + s.id];
+              return (
+                <div key={s.id} style={{ display: 'flex', flexDirection: 'column', gap: 8, border: `1px solid ${C.line}`, borderRadius: 14, padding: 12, background: sel?.id === s.id ? C.soft : '#fff' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr auto auto', gap: 10, alignItems: 'end' }}>
+                    <label style={labelSt}>برچسب بخش
+                      <input style={field} value={s.label} onChange={(e) => updSec(s.id, { label: e.target.value })} placeholder="جراحی" />
+                    </label>
+                    <label style={labelSt}>کد بخش برای API (kind)
+                      <input style={{ ...field, direction: 'ltr', textAlign: 'left' }} value={s.apiId} onChange={(e) => updSec(s.id, { apiId: e.target.value })} placeholder="1" />
+                    </label>
+                    <TestBtn busy={tr?.busy} onClick={() => runTest('section', s.id)} />
+                    <button type="button" onClick={() => delSec(s.id)} style={btnDanger}>حذف</button>
+                  </div>
+                  <TestBadge result={tr} />
+                </div>
+              );
+            })}
           </div>
         ) : null}
 
         {tab === 'offices' ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {!offices.length ? <div style={{ fontSize: 12, color: C.mute }}>مثال: برچسب «مطب اصلی»، کد API مطب = ۱</div> : null}
-            {offices.map((o) => (
-              <div key={o.id} style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr auto', gap: 10, alignItems: 'end', border: `1px solid ${C.line}`, borderRadius: 14, padding: 12, background: sel?.id === o.id ? C.tealSoft : '#fff' }}>
-                <label style={labelSt}>برچسب مطب
-                  <input style={field} value={o.label} onChange={(e) => updOff(o.id, { label: e.target.value })} placeholder="مطب اصلی" />
-                </label>
-                <label style={labelSt}>کد مطب برای API (place_id)
-                  <input style={{ ...field, direction: 'ltr', textAlign: 'left' }} value={o.apiId} onChange={(e) => updOff(o.id, { apiId: e.target.value })} placeholder="1" />
-                </label>
-                <button type="button" onClick={() => delOff(o.id)} style={btnDanger}>حذف</button>
-              </div>
-            ))}
+            {!offices.length ? <div style={{ fontSize: 12, color: C.mute }}>مثال: برچسب «مطب اصلی»، کد API مطب = ۱ — سپس پزشک را به این مطب وصل کنید</div> : null}
+            {offices.map((o) => {
+              const tr = tests['office:' + o.id];
+              return (
+                <div key={o.id} style={{ display: 'flex', flexDirection: 'column', gap: 8, border: `1px solid ${C.line}`, borderRadius: 14, padding: 12, background: sel?.id === o.id ? C.tealSoft : '#fff' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr auto auto', gap: 10, alignItems: 'end' }}>
+                    <label style={labelSt}>برچسب مطب
+                      <input style={field} value={o.label} onChange={(e) => updOff(o.id, { label: e.target.value })} placeholder="مطب اصلی" />
+                    </label>
+                    <label style={labelSt}>کد مطب برای API (place_id)
+                      <input style={{ ...field, direction: 'ltr', textAlign: 'left' }} value={o.apiId} onChange={(e) => updOff(o.id, { apiId: e.target.value })} placeholder="1" />
+                    </label>
+                    <TestBtn busy={tr?.busy} onClick={() => runTest('office', o.id)} />
+                    <button type="button" onClick={() => delOff(o.id)} style={btnDanger}>حذف</button>
+                  </div>
+                  <TestBadge result={tr} />
+                </div>
+              );
+            })}
           </div>
         ) : null}
 
         {tab === 'doctors' ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ fontSize: 12, color: C.mute, lineHeight: 1.7 }}>
+              پزشک را اینجا تعریف کنید (نام نمایشی + بخش + مطب + شماره API). بعد در «نمای اتصال» همان نام را به کلید IVR وصل کنید.
+            </div>
             {!doctors.length ? <div style={{ fontSize: 12, color: C.mute }}>مثال: دکتر زمانی — بخش جراحی، مطب اصلی، شماره پزشک ۶</div> : null}
-            {doctors.map((d) => (
-              <div key={d.id} style={{ display: 'flex', flexDirection: 'column', gap: 10, border: `1px solid ${C.line}`, borderRadius: 14, padding: 12, background: sel?.id === d.id ? C.tealSoft : '#fff' }}>
-                <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 1fr 1fr', gap: 10 }}>
-                  <label style={labelSt}>نام نمایشی
-                    <input style={field} value={d.name} onChange={(e) => updDoc(d.id, { name: e.target.value })} placeholder="دکتر زمانی" />
-                  </label>
-                  <label style={labelSt}>بخش
-                    <select style={field} value={d.sectionId} onChange={(e) => updDoc(d.id, { sectionId: e.target.value })}>
-                      {sections.map((s) => <option key={s.id} value={s.id}>{s.label} (کد {s.apiId})</option>)}
-                    </select>
-                  </label>
-                  <label style={labelSt}>مطب
-                    <select style={field} value={d.officeId} onChange={(e) => updDoc(d.id, { officeId: e.target.value })}>
-                      {offices.map((o) => <option key={o.id} value={o.id}>{o.label} (کد {o.apiId})</option>)}
-                    </select>
-                  </label>
+            {doctors.map((d) => {
+              const tr = tests['doctor:' + d.id];
+              const sec = sections.find((s) => s.id === d.sectionId);
+              const off = offices.find((o) => o.id === d.officeId);
+              return (
+                <div key={d.id} style={{ display: 'flex', flexDirection: 'column', gap: 10, border: `1px solid ${C.line}`, borderRadius: 14, padding: 12, background: sel?.id === d.id ? C.tealSoft : '#fff' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 1fr 1fr', gap: 10 }}>
+                    <label style={labelSt}>نام نمایشی
+                      <input style={field} value={d.name} onChange={(e) => updDoc(d.id, { name: e.target.value })} placeholder="دکتر زمانی" />
+                    </label>
+                    <label style={labelSt}>بخش
+                      <select style={field} value={d.sectionId} onChange={(e) => updDoc(d.id, { sectionId: e.target.value })}>
+                        {!sections.length ? <option value="">— ابتدا بخش بسازید —</option> : null}
+                        {sections.map((s) => <option key={s.id} value={s.id}>{s.label} (کد {s.apiId})</option>)}
+                      </select>
+                    </label>
+                    <label style={labelSt}>مطب
+                      <select style={field} value={d.officeId} onChange={(e) => updDoc(d.id, { officeId: e.target.value })}>
+                        {!offices.length ? <option value="">— ابتدا مطب بسازید —</option> : null}
+                        {offices.map((o) => <option key={o.id} value={o.id}>{o.label} (کد {o.apiId})</option>)}
+                      </select>
+                    </label>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr auto auto', gap: 10, alignItems: 'end' }}>
+                    <label style={labelSt}>شماره پزشک برای API (doctor_id)
+                      <input style={{ ...field, direction: 'ltr', textAlign: 'left' }} value={d.doctorId} onChange={(e) => updDoc(d.id, { doctorId: e.target.value })} placeholder="6" />
+                    </label>
+                    <TestBtn busy={tr?.busy} onClick={() => runTest('doctor', d.id)} />
+                    <button type="button" onClick={() => delDoc(d.id)} style={btnDanger}>حذف</button>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 11, color: C.mute }}>
+                    <span>ارسال به API: بخش={fa(sec?.apiId || '—')} · مطب={fa(off?.apiId || '—')} · پزشک={fa(d.doctorId || '—')}</span>
+                    <TestBadge result={tr} />
+                  </div>
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr auto auto', gap: 10, alignItems: 'end' }}>
-                  <label style={labelSt}>شماره پزشک (doctor_id)
-                    <input style={{ ...field, direction: 'ltr', textAlign: 'left' }} value={d.doctorId} onChange={(e) => updDoc(d.id, { doctorId: e.target.value })} placeholder="6" />
-                  </label>
-                  <button type="button" onClick={() => onTestDoctor?.(d.id)} style={{ ...btnGhost, color: C.blue }}>تست API</button>
-                  <button type="button" onClick={() => delDoc(d.id)} style={btnDanger}>حذف</button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         ) : null}
 

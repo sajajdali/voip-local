@@ -470,6 +470,14 @@ describe('per-tenant doctor / IVR graph', () => {
     assert.equal(doctorApiIds({ ...BOOKING_DEFAULTS, ...g }, 'docZ')?.placeId, '2');
   });
 
+  it('resolves API ids from defined doctor linked to section+office catalogs', () => {
+    const g = sample();
+    const ids = doctorApiIds({ ...BOOKING_DEFAULTS, ...g }, 'docZ');
+    assert.deepEqual(ids, { doctorId: '6', placeId: '2', kind: '1', name: 'دکتر زمانی' });
+    assert.equal(g.sections[0].label, 'جراحی');
+    assert.equal(g.offices[0].label, 'مطب اصلی');
+  });
+
   it('runtime booking walks the IVR then uses the doctor node ids for store', async () => {
     const g = sample();
     const ch = new FakeChan(['1', '2', '1', '1111111111', '1', '5']);

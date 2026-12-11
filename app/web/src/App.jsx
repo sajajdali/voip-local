@@ -1062,14 +1062,19 @@ class LiveApp extends React.Component {
         <BookingDoctorGraph
           value={{ sections: f.sections || [], offices: f.offices || [], doctors: f.doctors || [], bookingIvrs: f.bookingIvrs || [], rootIvrId: f.rootIvrId || '' }}
           onChange={g => setF(g)}
-          onTestDoctor={async doctorLocalId => {
-            this.setState({ bkgBusy: true, bkgTest: null });
-            try {
-              await persist();
-              const r = await api('/booking/test', { doctorLocalId }, 'POST');
-              this.setState({ bkgTest: r, bkgBusy: false });
-              this.toast(r.ok ? 'تست پزشک انجام شد' : ('تست ناموفق: ' + (r.error || '')));
-            } catch (e) { this.setState({ bkgTest: { ok: false, error: e.message }, bkgBusy: false }); this.toast(e.message); }
+          onTest={async ({ scope, id }) => {
+            await persist();
+            const body =
+              scope === 'doctor' ? { doctorLocalId: id }
+                : scope === 'section' ? { sectionLocalId: id }
+                  : scope === 'office' ? { officeLocalId: id }
+                    : {};
+            const r = await api('/booking/test', body, 'POST');
+            this.setState({ bkgTest: r });
+            this.toast(r.ok
+              ? ('تست OK' + (r.name ? ' · ' + r.name : '') + (r.using ? ' · d=' + r.using.doctorId + ' o=' + r.using.placeId + ' s=' + r.using.kind : ''))
+              : ('تست ناموفق: ' + (r.error || '')));
+            return r;
           }}
         />
       ),
