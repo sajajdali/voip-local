@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 
 const C = {
   navy: '#0B2545',
@@ -20,6 +20,88 @@ const C = {
 
 const nid = (p) => p + Math.random().toString(36).slice(2, 9);
 const fa = (n) => String(n ?? '').replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d]);
+const word = (v) => String(v ?? '').trim().replace(/[^A-Za-z0-9_-]/g, '');
+const labelOf = (v) => String(v ?? '').trim();
+
+/** Same completeness rule as API bookingTripleStatus / clean* catalogs. */
+export function catalogItemComplete(item) {
+  return !!word(item?.apiId) && !!labelOf(item?.label);
+}
+
+export function listReadyBookingTriples({ sections = [], offices = [], physicians = [], doctors = [] }, opts = {}) {
+  const readyOnly = opts.readyOnly !== false;
+  const phyF = word(opts.physicianId);
+  const secF = word(opts.sectionId);
+  const offF = word(opts.officeId);
+  const maxExtra = Math.max(0, Math.min(500, opts.maxExtra ?? 200));
+  const seen = new Set();
+  const out = [];
+
+  const status = (physicianId, sectionId, officeId, dest) => {
+    const phy = physicians.find((x) => x.id === physicianId);
+    const sec = sections.find((x) => x.id === sectionId);
+    const off = offices.find((x) => x.id === officeId);
+    const reasons = [];
+    if (!phy) reasons.push('پزشک در کاتالوگ نیست');
+    else if (!word(phy.apiId)) reasons.push('کد API پزشک خالی است');
+    else if (!labelOf(phy.label)) reasons.push('برچسب پزشک خالی است');
+    if (!sec) reasons.push('بخش در کاتالوگ نیست');
+    else if (!word(sec.apiId)) reasons.push('کد API بخش خالی است');
+    else if (!labelOf(sec.label)) reasons.push('برچسب بخش خالی است');
+    if (!off) reasons.push('مطب در کاتالوگ نیست');
+    else if (!word(off.apiId)) reasons.push('کد API مطب خالی است');
+    else if (!labelOf(off.label)) reasons.push('برچسب مطب خالی است');
+    const apiDoctorId = word(phy?.apiId);
+    const apiPlaceId = word(off?.apiId);
+    const apiKind = word(sec?.apiId);
+    const ready = reasons.length === 0 && !!apiDoctorId && !!apiPlaceId && !!apiKind;
+    const physicianLabel = labelOf(phy?.label) || '—';
+    const sectionLabel = labelOf(sec?.label) || '—';
+    const officeLabel = labelOf(off?.label) || '—';
+    const destId = word(dest?.id) || '';
+    const destName = labelOf(dest?.name) || '';
+    return {
+      key: [physicianId, sectionId, officeId].join('|'),
+      physicianId, sectionId, officeId,
+      physicianLabel, sectionLabel, officeLabel,
+      apiDoctorId, apiPlaceId, apiKind,
+      ready, reasons, destId, destName,
+      inPhoneBooking: !!destId,
+      title: destName || (`دکتر ${physicianLabel} · بخش ${sectionLabel} · مطب ${officeLabel}`),
+    };
+  };
+
+  for (const d of doctors) {
+    const row = status(d.doctorId, d.sectionId, d.officeId, d);
+    if (phyF && row.physicianId !== phyF) continue;
+    if (secF && row.sectionId !== secF) continue;
+    if (offF && row.officeId !== offF) continue;
+    if (readyOnly && !row.ready) continue;
+    seen.add(row.key);
+    out.push(row);
+  }
+
+  const phys = physicians.filter((p) => !phyF || p.id === phyF);
+  const secs = sections.filter((x) => !secF || x.id === secF);
+  const offs = offices.filter((x) => !offF || x.id === offF);
+  let extra = 0;
+  for (const phy of phys) {
+    for (const sec of secs) {
+      for (const off of offs) {
+        const key = [phy.id, sec.id, off.id].join('|');
+        if (seen.has(key)) continue;
+        const row = status(phy.id, sec.id, off.id, null);
+        if (readyOnly && !row.ready) continue;
+        if (!row.ready && !(phyF || secF || offF)) continue;
+        if (extra >= maxExtra) return out;
+        seen.add(key);
+        out.push(row);
+        extra += 1;
+      }
+    }
+  }
+  return out;
+}
 
 const field = {
   border: `1px solid ${C.line}`,
@@ -350,10 +432,126 @@ function GraphCanvas({ sections, offices, physicians, doctors, ivrs, rootIvrId, 
   );
 }
 
+function ReadyTriplesPanel({ sections, offices, physicians, doctors, onAddToPhone, onOpenDest, onApplyDefaults }) {
+  const [phyF, setPhyF] = useState('');
+  const [secF, setSecF] = useState('');
+  const [offF, setOffF] = useState('');
+  const [readyOnly, setReadyOnly] = useState(true);
+
+  const rows = useMemo(
+    () => listReadyBookingTriples(
+      { sections, offices, physicians, doctors },
+      { readyOnly, physicianId: phyF, sectionId: secF, officeId: offF },
+    ),
+    [sections, offices, physicians, doctors, readyOnly, phyF, secF, offF],
+  );
+
+  const readyCount = useMemo(
+    () => listReadyBookingTriples({ sections, offices, physicians, doctors }, { readyOnly: true }).filter((r) => r.ready).length,
+    [sections, offices, physicians, doctors],
+  );
+
+  const sel = { border: `1px solid ${C.line}`, borderRadius: 10, padding: '9px 11px', fontSize: 13, outline: 'none', background: '#fff', color: C.ink, fontFamily: 'inherit', width: '100%' };
+
+  return (
+    <div id="bkg-ready-triples" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div style={{ fontSize: 12, color: C.mute, lineHeight: 1.8, background: C.tealSoft, border: '1px solid #C7E6E3', borderRadius: 12, padding: '10px 12px' }}>
+        فقط ترکیب‌هایی که <b>پزشک + بخش + مطب</b> هر سه برچسب و کد API دارند «آماده»‌اند و می‌شود یک‌کلیک به مقاصد نوبت‌دهی تلفنی اضافه کرد — بدون تایپ دستی شناسه اشتباه.
+        {' '}الان {fa(readyCount)} ترکیب آماده است.
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(160px,1fr))', gap: 10, alignItems: 'end' }}>
+        <label style={labelSt}>پزشک
+          <select style={sel} value={phyF} onChange={(e) => setPhyF(e.target.value)}>
+            <option value="">همه پزشک‌ها</option>
+            {physicians.map((p) => <option key={p.id} value={p.id}>{p.label || '—'}{catalogItemComplete(p) ? '' : ' (ناقص)'}</option>)}
+          </select>
+        </label>
+        <label style={labelSt}>بخش
+          <select style={sel} value={secF} onChange={(e) => setSecF(e.target.value)}>
+            <option value="">همه بخش‌ها</option>
+            {sections.map((s) => <option key={s.id} value={s.id}>{s.label || '—'}{catalogItemComplete(s) ? '' : ' (ناقص)'}</option>)}
+          </select>
+        </label>
+        <label style={labelSt}>مطب
+          <select style={sel} value={offF} onChange={(e) => setOffF(e.target.value)}>
+            <option value="">همه مطب‌ها</option>
+            {offices.map((o) => <option key={o.id} value={o.id}>{o.label || '—'}{catalogItemComplete(o) ? '' : ' (ناقص)'}</option>)}
+          </select>
+        </label>
+        <label style={{ ...labelSt, justifyContent: 'flex-end' }}>نمایش
+          <button
+            type="button"
+            onClick={() => setReadyOnly((v) => !v)}
+            style={{ ...btnGhost, justifyContent: 'center', color: readyOnly ? C.tealDeep : C.mute, borderColor: readyOnly ? '#C7E6E3' : C.line, background: readyOnly ? C.tealSoft : '#fff' }}
+          >
+            {readyOnly ? 'فقط آماده‌ها' : 'آماده‌ها و ناقص‌ها'}
+          </button>
+        </label>
+      </div>
+
+      {!physicians.length || !sections.length || !offices.length ? (
+        <div style={{ fontSize: 12, color: C.mute, padding: '8px 0' }}>
+          ابتدا در تب‌های پزشک‌ها / بخش‌ها / مطب‌ها کاتالوگ بسازید (برچسب + کد API)، بعد اینجا ترکیب آماده را به مقاصد اضافه کنید.
+        </div>
+      ) : null}
+
+      {!rows.length ? (
+        <div style={{ fontSize: 12, color: C.mute, padding: '12px 0' }}>
+          {readyOnly ? 'ترکیب آماده‌ای با این فیلتر نیست. کد API خالی را در کاتالوگ پر کنید، یا نمایش ناقص‌ها را روشن کنید.' : 'ردیفی با این فیلتر نیست.'}
+        </div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {rows.map((r) => (
+            <div
+              key={r.key}
+              style={{
+                display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap',
+                border: `1px solid ${r.ready ? '#C7E6E3' : C.line}`,
+                background: r.ready ? '#fff' : C.soft,
+                borderRadius: 12, padding: '10px 12px',
+              }}
+            >
+              <div style={{ flex: '1 1 240px', minWidth: 0 }}>
+                <div style={{ fontSize: 13, fontWeight: 800, color: C.navy }}>{r.title}</div>
+                <div style={{ fontSize: 11, color: C.mute, marginTop: 2, direction: 'ltr', textAlign: 'right' }}>
+                  d={fa(r.apiDoctorId || '—')} · o={fa(r.apiPlaceId || '—')} · s={fa(r.apiKind || '—')}
+                </div>
+              </div>
+              <span style={{
+                fontSize: 11, fontWeight: 800, padding: '3px 10px', borderRadius: 999, whiteSpace: 'nowrap',
+                background: r.ready ? '#eaf4dc' : '#fdeceb',
+                color: r.ready ? '#3d6a0c' : C.danger,
+                border: `1px solid ${r.ready ? '#cfe3b0' : '#f5c2bd'}`,
+              }}>
+                {r.ready ? (r.inPhoneBooking ? 'آماده · در مقاصد' : 'آماده') : 'ناقص'}
+              </span>
+              {!r.ready && r.reasons.length ? (
+                <span style={{ fontSize: 11, color: C.danger, flex: '1 1 160px' }}>{r.reasons.join(' · ')}</span>
+              ) : null}
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {r.ready && !r.inPhoneBooking ? (
+                  <button type="button" style={btnTeal} onClick={() => onAddToPhone?.(r)}>افزودن به مقاصد نوبت‌دهی</button>
+                ) : null}
+                {r.inPhoneBooking ? (
+                  <button type="button" style={btnGhost} onClick={() => onOpenDest?.(r.destId)}>رفتن به مقصد</button>
+                ) : null}
+                {r.ready ? (
+                  <button type="button" style={btnGhost} onClick={() => onApplyDefaults?.(r)} title="شناسه‌های پیش‌فرض اتصال به نرم‌افزار">اعمال روی شناسه‌های پیش‌فرض</button>
+                ) : null}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /**
  * Per-tenant doctors / sections / offices / named booking IVRs + RTL connection graph.
  */
-export default function BookingDoctorGraph({ value, onChange, onTest }) {
+export default function BookingDoctorGraph({ value, onChange, onTest, onApplyDefaults, focusTab, focusNonce }) {
   const sections = value?.sections || [];
   const offices = value?.offices || [];
   const physicians = value?.physicians || [];
@@ -361,8 +559,12 @@ export default function BookingDoctorGraph({ value, onChange, onTest }) {
   const ivrs = value?.bookingIvrs || [];
   const rootIvrId = value?.rootIvrId || '';
   const [sel, setSel] = useState(null);
-  const [tab, setTab] = useState('dests');
+  const [tab, setTab] = useState(focusTab || 'ready');
   const [tests, setTests] = useState({});
+
+  useEffect(() => {
+    if (focusTab) setTab(focusTab);
+  }, [focusTab, focusNonce]);
 
   const patch = (p) => onChange?.({ sections, offices, physicians, doctors, bookingIvrs: ivrs, rootIvrId, ...p });
 
@@ -451,7 +653,31 @@ export default function BookingDoctorGraph({ value, onChange, onTest }) {
     patch({ bookingIvrs: next, rootIvrId: rootIvrId === id ? (next[0]?.id || '') : rootIvrId });
   };
 
+  const readyN = useMemo(
+    () => listReadyBookingTriples({ sections, offices, physicians, doctors }, { readyOnly: true }).filter((r) => r.ready).length,
+    [sections, offices, physicians, doctors],
+  );
+
+  const addFromTriple = (r) => {
+    if (!r?.ready) return;
+    const existing = doctors.find((d) => d.doctorId === r.physicianId && d.sectionId === r.sectionId && d.officeId === r.officeId);
+    if (existing) {
+      setSel({ kind: 'doc', id: existing.id });
+      setTab('dests');
+      return existing.id;
+    }
+    const id = nid('doc_');
+    const name = r.title || (`دکتر ${r.physicianLabel} · بخش ${r.sectionLabel} · مطب ${r.officeLabel}`);
+    patch({
+      doctors: [...doctors, { id, name, sectionId: r.sectionId, officeId: r.officeId, doctorId: r.physicianId }],
+    });
+    setSel({ kind: 'doc', id });
+    setTab('dests');
+    return id;
+  };
+
   const tabs = [
+    { id: 'ready', label: `آماده برای تلفن (${fa(readyN)})` },
     { id: 'dests', label: `مقاصد نوبت‌دهی (${fa(doctors.length)})` },
     { id: 'sections', label: `بخش‌ها (${fa(sections.length)})` },
     { id: 'offices', label: `مطب‌ها (${fa(offices.length)})` },
@@ -461,16 +687,17 @@ export default function BookingDoctorGraph({ value, onChange, onTest }) {
   ];
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }} dir="rtl">
+    <div id="bkg-booking-graph" style={{ display: 'flex', flexDirection: 'column', gap: 16 }} dir="rtl">
       <Card
-        title="مقاصد نوبت‌دهی (مثل custom destination)"
-        sub="بخش، مطب و پزشک را مثل کاتالوگ با کد API تعریف کنید؛ هر مقصد نوبت از همان‌ها انتخاب می‌شود. در IVR کلید را روی «اتصال به نوبت‌دهی: …» بگذارید. فقط برای این مستأجر."
+        title="مقاصد نوبت‌دهی و ترکیب‌های آماده"
+        sub="بخش، مطب و پزشک را با کد API تعریف کنید؛ از تب «آماده برای تلفن» ترکیب کامل را یک‌کلیک به مقاصد اضافه کنید. در IVR کلید را روی «اتصال به نوبت‌دهی: …» بگذارید."
         right={(
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" onClick={() => setTab('ready')} style={btnTeal}>ترکیب‌های آماده</button>
             <button type="button" onClick={addSection} style={btnGhost}>＋ بخش</button>
             <button type="button" onClick={addOffice} style={btnGhost}>＋ مطب</button>
             <button type="button" onClick={addPhysician} style={btnGhost}>＋ پزشک</button>
-            <button type="button" onClick={addDoctor} style={btnTeal}>＋ مقصد نوبت</button>
+            <button type="button" onClick={addDoctor} style={btnGhost}>＋ مقصد نوبت</button>
           </div>
         )}
       >
@@ -496,6 +723,18 @@ export default function BookingDoctorGraph({ value, onChange, onTest }) {
             </button>
           ))}
         </div>
+
+        {tab === 'ready' ? (
+          <ReadyTriplesPanel
+            sections={sections}
+            offices={offices}
+            physicians={physicians}
+            doctors={doctors}
+            onAddToPhone={(r) => addFromTriple(r)}
+            onOpenDest={(id) => { setSel({ kind: 'doc', id }); setTab('dests'); }}
+            onApplyDefaults={(r) => onApplyDefaults?.(r)}
+          />
+        ) : null}
 
         {tab === 'graph' ? (
           <GraphCanvas

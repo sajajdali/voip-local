@@ -125,6 +125,138 @@ export function applyDoctorIds(s: BookingSettings, doctorLocalId: string): Booki
   return { ...s, doctorId: ids.doctorId, placeId: ids.placeId, kind: ids.kind };
 }
 
+/** Catalog row is usable for phone booking when label + API id are both set (same rule as clean*). */
+export function catalogItemComplete(item: { label?: string; apiId?: string } | null | undefined): boolean {
+  return !!word(item?.apiId) && !!faLabel(item?.label);
+}
+
+export type BookingTripleRow = {
+  key: string;
+  physicianId: string;
+  sectionId: string;
+  officeId: string;
+  physicianLabel: string;
+  sectionLabel: string;
+  officeLabel: string;
+  apiDoctorId: string;
+  apiPlaceId: string;
+  apiKind: string;
+  ready: boolean;
+  reasons: string[];
+  destId: string;
+  destName: string;
+  inPhoneBooking: boolean;
+  title: string;
+};
+
+/**
+ * Status of one physician × بخش × مطب combination for phone booking.
+ * Ready = all three catalog rows resolve with non-empty API ids (doctor_id, place_id, kind).
+ */
+export function bookingTripleStatus(
+  s: Pick<BookingSettings, 'sections' | 'offices' | 'physicians' | 'doctors'>,
+  refs: { physicianId: string; sectionId: string; officeId: string; destId?: string; destName?: string },
+): BookingTripleRow {
+  const phy = (s.physicians || []).find(x => x.id === refs.physicianId);
+  const sec = (s.sections || []).find(x => x.id === refs.sectionId);
+  const off = (s.offices || []).find(x => x.id === refs.officeId);
+  const reasons: string[] = [];
+  if (!phy) reasons.push('پزشک در کاتالوگ نیست');
+  else if (!word(phy.apiId)) reasons.push('کد API پزشک خالی است');
+  else if (!faLabel(phy.label)) reasons.push('برچسب پزشک خالی است');
+  if (!sec) reasons.push('بخش در کاتالوگ نیست');
+  else if (!word(sec.apiId)) reasons.push('کد API بخش خالی است');
+  else if (!faLabel(sec.label)) reasons.push('برچسب بخش خالی است');
+  if (!off) reasons.push('مطب در کاتالوگ نیست');
+  else if (!word(off.apiId)) reasons.push('کد API مطب خالی است');
+  else if (!faLabel(off.label)) reasons.push('برچسب مطب خالی است');
+  const apiDoctorId = word(phy?.apiId);
+  const apiPlaceId = word(off?.apiId);
+  const apiKind = word(sec?.apiId);
+  const ready = reasons.length === 0 && !!apiDoctorId && !!apiPlaceId && !!apiKind;
+  const hit = (s.doctors || []).find(d =>
+    d.doctorId === refs.physicianId && d.sectionId === refs.sectionId && d.officeId === refs.officeId);
+  const destId = word(refs.destId) || hit?.id || '';
+  const destName = faLabel(refs.destName) || hit?.name || '';
+  const physicianLabel = faLabel(phy?.label) || '—';
+  const sectionLabel = faLabel(sec?.label) || '—';
+  const officeLabel = faLabel(off?.label) || '—';
+  const title = destName || (`دکتر ${physicianLabel} · بخش ${sectionLabel} · مطب ${officeLabel}`);
+  return {
+    key: [refs.physicianId, refs.sectionId, refs.officeId].join('|'),
+    physicianId: refs.physicianId,
+    sectionId: refs.sectionId,
+    officeId: refs.officeId,
+    physicianLabel,
+    sectionLabel,
+    officeLabel,
+    apiDoctorId,
+    apiPlaceId,
+    apiKind,
+    ready,
+    reasons,
+    destId,
+    destName,
+    inPhoneBooking: !!destId,
+    title,
+  };
+}
+
+/**
+ * Rows for the «آماده برای نوبت تلفنی» picker:
+ * existing مقاصد + cartesian of complete catalog items not yet added (capped).
+ */
+export function listBookingTriples(
+  s: Pick<BookingSettings, 'sections' | 'offices' | 'physicians' | 'doctors'>,
+  opts?: { readyOnly?: boolean; physicianId?: string; sectionId?: string; officeId?: string; maxExtra?: number },
+): BookingTripleRow[] {
+  const readyOnly = opts?.readyOnly !== false;
+  const phyF = word(opts?.physicianId);
+  const secF = word(opts?.sectionId);
+  const offF = word(opts?.officeId);
+  const maxExtra = Math.max(0, Math.min(500, opts?.maxExtra ?? 200));
+  const seen = new Set<string>();
+  const out: BookingTripleRow[] = [];
+
+  for (const d of s.doctors || []) {
+    const row = bookingTripleStatus(s, {
+      physicianId: d.doctorId,
+      sectionId: d.sectionId,
+      officeId: d.officeId,
+      destId: d.id,
+      destName: d.name,
+    });
+    if (phyF && row.physicianId !== phyF) continue;
+    if (secF && row.sectionId !== secF) continue;
+    if (offF && row.officeId !== offF) continue;
+    if (readyOnly && !row.ready) continue;
+    seen.add(row.key);
+    out.push(row);
+  }
+
+  const phys = (s.physicians || []).filter(p => !phyF || p.id === phyF);
+  const secs = (s.sections || []).filter(x => !secF || x.id === secF);
+  const offs = (s.offices || []).filter(x => !offF || x.id === offF);
+  let extra = 0;
+  for (const phy of phys) {
+    for (const sec of secs) {
+      for (const off of offs) {
+        const key = [phy.id, sec.id, off.id].join('|');
+        if (seen.has(key)) continue;
+        const row = bookingTripleStatus(s, { physicianId: phy.id, sectionId: sec.id, officeId: off.id });
+        if (readyOnly && !row.ready) continue;
+        // Incomplete catalog combos only appear when filters narrow the set (avoid noise).
+        if (!row.ready && !(phyF || secF || offF)) continue;
+        if (extra >= maxExtra) return out;
+        seen.add(key);
+        out.push(row);
+        extra += 1;
+      }
+    }
+  }
+  return out;
+}
+
 function cleanLabeledCatalog(raw: any, prefix: string): { id: string; label: string; apiId: string }[] {
   if (!Array.isArray(raw)) return [];
   const out: { id: string; label: string; apiId: string }[] = [];
