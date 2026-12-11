@@ -435,6 +435,59 @@ const REMOTE_CATALOG_PREFIX: Record<RemoteCatalogKind, string> = {
   physicians: 'phy_',
 };
 
+/**
+ * True only for appointment users whose role/access is doctor (پزشک).
+ * Used by bulk «درج تمام پزشکان» so admins/operators/patients never import.
+ * Appointment_v4 uses Spatie role «پزشک» (role id 3); English aliases accepted too.
+ */
+export function isRemoteDoctorUser(r: any): boolean {
+  if (r == null || typeof r !== 'object') return false;
+  const bits: string[] = [];
+  const push = (v: any) => {
+    if (v == null || v === '') return;
+    if (Array.isArray(v)) { for (const x of v) push(x); return; }
+    if (typeof v === 'object') {
+      push(v.name ?? v.label ?? v.title ?? v.role ?? v.access_level ?? v.accessLevel);
+      return;
+    }
+    bits.push(String(v).trim().toLowerCase());
+  };
+  push(r.role);
+  push(r.role_name);
+  push(r.roleName);
+  push(r.roles);
+  push(r.access_level);
+  push(r.accessLevel);
+  push(r.access);
+  push(r.user_type);
+  push(r.userType);
+  push(r.type);
+  push(r.level);
+  push(r.is_doctor);
+  push(r.isDoctor);
+
+  if (!bits.length) {
+    // No role signal: trust list_doctors payloads that omit role (legacy).
+    return true;
+  }
+
+  const joined = bits.join(' ');
+  const doctorHints = ['پزشک', 'doctor', 'physician', 'doc'];
+  const nonDoctorHints = [
+    'admin', 'administrator', 'مدیر', 'operator', 'اپراتور', 'patient', 'بیمار',
+    'secretary', 'منشی', 'support', 'پشتیبان', 'super', 'staff', 'کاربر', 'user',
+  ];
+  const hasDoctor = doctorHints.some((h) => joined.includes(h))
+    || bits.some((b) => b === '3' || b === 'true'); // Spatie role id 3 / is_doctor flags
+  const hasNonDoctor = nonDoctorHints.some((h) => joined.includes(h));
+  if (hasDoctor && !hasNonDoctor) return true;
+  if (hasDoctor && hasNonDoctor) {
+    // e.g. "doctor_admin" — still a doctor if پزشک/doctor appears as its own token
+    return bits.some((b) => doctorHints.includes(b) || b === 'پزشک' || b === '3');
+  }
+  return false;
+}
+
 /** Normalize appointment-software catalog JSON into { apiId, label } rows. */
 export function parseRemoteCatalogItems(body: any, kind: RemoteCatalogKind): RemoteCatalogItem[] {
   const bags: any[] = [];
@@ -443,6 +496,7 @@ export function parseRemoteCatalogItems(body: any, kind: RemoteCatalogKind): Rem
     const keys =
       kind === 'sections' ? ['sections', 'kinds', 'services', 'parts', 'items', 'data']
       : kind === 'offices' ? ['places', 'offices', 'items', 'data']
+      // Physicians: prefer doctors/physicians bags; never read a generic `users` dump.
       : ['doctors', 'physicians', 'items', 'data'];
     for (const k of keys) {
       const v = (body as any)[k];
@@ -455,11 +509,23 @@ export function parseRemoteCatalogItems(body: any, kind: RemoteCatalogKind): Rem
       }
     }
   }
+  // If both doctors[] and a mixed data[] exist, prefer doctors/physicians only.
+  if (kind === 'physicians' && body && typeof body === 'object') {
+    const preferred = [
+      ...(Array.isArray(body.doctors) ? body.doctors : []),
+      ...(Array.isArray(body.physicians) ? body.physicians : []),
+    ];
+    if (preferred.length) {
+      bags.length = 0;
+      bags.push(preferred);
+    }
+  }
   const out: RemoteCatalogItem[] = [];
   const seen = new Set<string>();
   for (const list of bags) {
     for (const r of list) {
       if (r == null || typeof r !== 'object') continue;
+      if (kind === 'physicians' && !isRemoteDoctorUser(r)) continue;
       const apiId = word(
         r.apiId ?? r.api_code ?? r.apiCode ?? r.kind ?? r.id ?? r.appointmentPartId ?? r.appointmentOfficeId ?? r.doctor_id ?? r.place_id,
       );
@@ -741,7 +807,9 @@ export class BookingApi implements BookingApiLike {
   async listCatalog(kind: RemoteCatalogKind): Promise<RemoteCatalogItem[]> {
     const path = REMOTE_CATALOG_PATH[kind];
     if (!path) throw new BookingApiError('نوع کاتالوگ نامعتبر است');
-    return parseRemoteCatalogItems(await this.req('GET', path, {}), kind);
+    // Ask the booking software for doctor-role users only (Spatie «پزشک» / access doctor).
+    const params = kind === 'physicians' ? { role: 'پزشک' } : {};
+    return parseRemoteCatalogItems(await this.req('GET', path, params), kind);
   }
 
   async store(mobile: string, doctorId: string, ts: number, nationalCode: string) {

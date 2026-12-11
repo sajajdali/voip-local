@@ -38,20 +38,42 @@ export function localCatalogPlacesPayload() {
   };
 }
 
-/** Demo پزشک list (~100) so the import modal stays usable at scale. */
+/** Stub row is a doctor when role/access is پزشک/doctor (appointment_v4 Spatie role «پزشک»). */
+export function stubUserIsDoctor(r: { role?: string; access_level?: string; accessLevel?: string } | null | undefined): boolean {
+  const role = String(r?.role || '').trim().toLowerCase();
+  const access = String(r?.access_level ?? r?.accessLevel ?? '').trim().toLowerCase();
+  return role === 'پزشک' || role === 'doctor' || role === 'physician' || access === 'doctor' || access === 'پزشک';
+}
+
+/**
+ * Demo پزشک list for bulk import — ONLY doctor-role users (never admin/operator/patient).
+ * ~100 doctor rows so the confirm modal stays usable at scale.
+ */
 export function localCatalogDoctorsPayload() {
-  const named: { id: number; name: string }[] = [
-    { id: 2, name: 'دکتر علیرضا کاویانی' },
-    { id: 3, name: 'دکتر الناز میری' },
-    { id: 4, name: 'دکتر نمونه (پیش‌فرض)' },
-    { id: 6, name: 'دکتر زمانی' },
-  ];
-  const byId = new Map(named.map((d) => [d.id, d]));
-  const doctors: { id: number; name: string }[] = [];
-  for (let id = 1; id <= 100; id++) {
-    doctors.push(byId.get(id) || { id, name: `پزشک شماره ${id}` });
+  const named = new Map<number, string>([
+    [2, 'دکتر علیرضا کاویانی'],
+    [3, 'دکتر الناز میری'],
+    [4, 'دکتر نمونه (پیش‌فرض)'],
+    [6, 'دکتر زمانی'],
+  ]);
+  const doctors: { id: number; name: string; role: string; access_level: string }[] = [];
+  for (const [id, name] of named) {
+    doctors.push({ id, name, role: 'پزشک', access_level: 'doctor' });
   }
-  return { doctors };
+  // Fill remaining slots with high ids so we never look like «all users» (admin=1, …).
+  for (let id = 101; doctors.length < 100; id++) {
+    doctors.push({ id, name: `پزشک شماره ${id}`, role: 'پزشک', access_level: 'doctor' });
+  }
+  return {
+    doctors: doctors.filter(stubUserIsDoctor).slice(0, 100),
+    // Non-doctors live only under users[] — list_doctors must not surface them.
+    users: [
+      { id: 1, name: 'مدیر سیستم', role: 'admin', access_level: 'admin' },
+      { id: 5, name: 'اپراتور پذیرش', role: 'اپراتور', access_level: 'operator' },
+      { id: 7, name: 'بیمار آزمایشی', role: 'بیمار', access_level: 'patient' },
+      { id: 8, name: 'منشی', role: 'منشی', access_level: 'secretary' },
+    ],
+  };
 }
 
 /** Slot timestamps (unix sec) for the next few local afternoons — enough for parseDays + UI smoke. */
@@ -155,11 +177,24 @@ export class LocalVoipController {
     return localCatalogPlacesPayload();
   }
 
-  /** Catalog for voip-local bulk import (پزشک → doctor_id). */
+  /** Catalog for voip-local bulk import (پزشک → doctor_id). Doctor role only. */
   @Get('list_doctors')
-  async listDoctors(@Headers('authorization') authorization: string | undefined) {
+  async listDoctors(
+    @Headers('authorization') authorization: string | undefined,
+    @Query('role') role?: string,
+  ) {
     await this.gate(authorization);
-    return localCatalogDoctorsPayload();
+    const payload = localCatalogDoctorsPayload();
+    // Honor ?role=پزشک|doctor when present; always drop non-doctor rows.
+    const want = String(role || '').trim().toLowerCase();
+    const doctors = payload.doctors.filter((d) => {
+      if (!stubUserIsDoctor(d)) return false;
+      if (!want) return true;
+      return want === 'پزشک' || want === 'doctor' || want === 'physician'
+        || String(d.role).toLowerCase() === want
+        || String(d.access_level).toLowerCase() === want;
+    });
+    return { doctors };
   }
 
   @Post('appointment/store')

@@ -5,12 +5,12 @@ import { describe, it } from 'node:test';
 import {
   Answer, BOOKING_DEFAULTS, BookingApiError, BookingApiLike, BookingSettings, FlowCtx, FlowState, FreeTimes, MSG, Tracked,
   applyDoctorIds, bookingGraphLayout, bookingTripleStatus, cleanBookingGraph, doctorApiIds,
-  listBookingTriples, catalogItemComplete, mergeCatalogImport, parseRemoteCatalogItems,
+  listBookingTriples, catalogItemComplete, mergeCatalogImport, parseRemoteCatalogItems, isRemoteDoctorUser,
   normalizeMobile, numberFa, parseDays, reminderCallFile, runBooking, runCancelNotice, runReminder, runTracking, sayCode, sayDate, sayMobile, stagesReached, stoppedAt, validNationalCode,
 } from '../booking';
 import {
   LOCAL_VOIP_BASE, localCatalogDoctorsPayload, localCatalogPlacesPayload, localCatalogSectionsPayload,
-  localListDaysPayload, localizeBookingBaseUrl,
+  localListDaysPayload, localizeBookingBaseUrl, stubUserIsDoctor,
 } from '../booking-local-voip';
 import { AgiChan, AgiHangup, startFastAgi } from '../fastagi';
 import { destTarget, generate } from '../asterisk/generator';
@@ -650,9 +650,38 @@ describe('bulk catalog import from local booking software', () => {
     assert.ok(secs.some((x) => x.apiId === '1' && x.label.includes('جراحی')));
     const places = parseRemoteCatalogItems(localCatalogPlacesPayload(), 'offices');
     assert.ok(places.some((x) => x.apiId === '1' && x.label.includes('مطب')));
-    const docs = parseRemoteCatalogItems(localCatalogDoctorsPayload(), 'physicians');
+    const stub = localCatalogDoctorsPayload();
+    assert.ok(stub.doctors.every(stubUserIsDoctor));
+    assert.ok(stub.users.every((u) => !stubUserIsDoctor(u)));
+    const docs = parseRemoteCatalogItems(stub, 'physicians');
     assert.equal(docs.length, 100);
     assert.ok(docs.some((x) => x.apiId === '6' && x.label.includes('زمانی')));
+    // Non-doctor decoys under users[] must never import
+    for (const bad of stub.users) {
+      assert.ok(!docs.some((x) => x.apiId === String(bad.id) && x.label === bad.name));
+    }
+    assert.ok(!docs.some((x) => /مدیر|اپراتور|بیمار|^منشی$/.test(x.label)));
+  });
+
+  it('filters physicians to doctor role only (not admin/operator/patient)', () => {
+    assert.equal(isRemoteDoctorUser({ id: 2, name: 'کاویانی', role: 'پزشک' }), true);
+    assert.equal(isRemoteDoctorUser({ id: 2, name: 'کاویانی', access_level: 'doctor' }), true);
+    assert.equal(isRemoteDoctorUser({ id: 1, name: 'مدیر', role: 'admin' }), false);
+    assert.equal(isRemoteDoctorUser({ id: 5, name: 'اپراتور', role: 'اپراتور' }), false);
+    assert.equal(isRemoteDoctorUser({ id: 7, name: 'بیمار', role: 'بیمار', access_level: 'patient' }), false);
+    const mixed = parseRemoteCatalogItems({
+      doctors: [
+        { id: 1, name: 'مدیر سیستم', role: 'admin' },
+        { id: 2, name: 'دکتر کاویانی', role: 'پزشک' },
+        { id: 5, name: 'اپراتور', access_level: 'operator' },
+        { id: 6, name: 'دکتر زمانی', role: 'پزشک', access_level: 'doctor' },
+        { id: 9, name: 'بیمار', role: 'بیمار' },
+      ],
+      users: [
+        { id: 99, name: 'should-ignore', role: 'پزشک' },
+      ],
+    }, 'physicians');
+    assert.deepEqual(mixed.map((x) => x.apiId).sort(), ['2', '6']);
   });
 
   it('parses alternate api_code / title shapes', () => {
