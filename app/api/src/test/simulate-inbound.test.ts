@@ -73,3 +73,22 @@ describe('dialplan *88 uses AstDB test CallerID', () => {
     assert.match(text, /Goto\(cc-inbound,s,1\)/);
   });
 });
+
+describe('dialplan short-code inbound test (dial 23)', () => {
+  it('includes cc-inbound-test before cc-internal-ext with owned-code → cc-inbound', () => {
+    const g = generate(baseCfg(), { hookUrl: 'http://127.0.0.1/h', hookSecret: 's', mohDir: '/tmp/moh' });
+    const text = g.files['extensions.conf'];
+    assert.match(text, /\[cc-inbound-test\]/);
+    assert.match(text, /include => cc-inbound-test/);
+    assert.match(text, /include => cc-internal-ext/);
+    // owned short code loads DID + CID from AstDB then enters real inbound
+    assert.match(text, /DB_EXISTS\(cctestcode\/\$\{EXTEN\}\)/);
+    assert.match(text, /DB\(cctestdid\/\$\{FILTER\(0-9,\$\{CALLERID\(num\)\}\)\}/);
+    assert.match(text, /Goto\(cc-inbound,s,1\)/);
+    // non-owners / missing setup fall through to normal short dial
+    assert.match(text, /Goto\(cc-internal-ext,\$\{EXTEN\},1\)/);
+    const iTest = text.indexOf('include => cc-inbound-test');
+    const iExt = text.indexOf('include => cc-internal-ext');
+    assert.ok(iTest >= 0 && iExt > iTest, 'cc-inbound-test must be included before cc-internal-ext');
+  });
+});

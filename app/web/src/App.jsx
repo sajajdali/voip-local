@@ -2137,13 +2137,18 @@ class LiveApp extends React.Component {
   async loadAccount() {
     try {
       const d = await api('/tenants/me');
-      let savedCid = '';
-      try { savedCid = localStorage.getItem('cc.testInCid') || ''; } catch (e) { /* private mode */ }
+      let savedCid = '', savedCode = '', savedDid = '';
+      try {
+        savedCid = localStorage.getItem('cc.testInCid') || '';
+        savedCode = localStorage.getItem('cc.testInCode') || '';
+        savedDid = localStorage.getItem('cc.testInDid') || '';
+      } catch (e) { /* private mode */ }
       const firstDid = (d.dids && d.dids[0] && d.dids[0].did) || '';
       this.setState({
         accountData: d,
         testInCid: this.state.testInCid || savedCid,
-        testInDid: this.state.testInDid || firstDid,
+        testInDid: this.state.testInDid || savedDid || firstDid,
+        testInCode: this.state.testInCode || savedCode || '23',
       });
       if (d && d.tenant) this.tenantInfo = { ...(this.tenantInfo || {}), ...d.tenant, dids: d.dids || [], storage: d.storage, features: d.features };
     } catch (e) { this.toast('بارگذاری حساب ناموفق بود: ' + e.message); }
@@ -3751,6 +3756,33 @@ class LiveApp extends React.Component {
     }
   }
 
+  /** Activate short dial code (e.g. 23) → real inbound with saved mobile/DID. */
+  async saveTestInboundSetup() {
+    const en = v => String(v || '').replace(/[۰-۹]/g, x => '۰۱۲۳۴۵۶۷۸۹'.indexOf(x)).replace(/[٠-٩]/g, x => '٠١٢٣٤٥٦٧٨٩'.indexOf(x)).replace(/\D/g, '');
+    const s = this.state;
+    const cid = en(s.testInCid);
+    const did = en(s.testInDid || (s.accountData && s.accountData.dids && s.accountData.dids[0] && s.accountData.dids[0].did) || '');
+    const code = en(s.testInCode);
+    if (!cid) { this.toast('شماره موبایل خود را وارد کنید'); return; }
+    if (!did) { this.toast('DID مقصد را انتخاب کنید'); return; }
+    if (!code || code.length < 2) { this.toast('کد شماره‌گیری را وارد کنید (مثلاً ۲۳)'); return; }
+    this.setState({ testInBusy: true });
+    try {
+      try {
+        localStorage.setItem('cc.testInCid', cid);
+        localStorage.setItem('cc.testInCode', code);
+        localStorage.setItem('cc.testInDid', did);
+      } catch (e) { /* ignore */ }
+      const r = await api('/calls/test-inbound-setup', { cid, did, code });
+      this.setState({ testInDialCode: r.dialCode || code, testInStarCode: r.starCode || ('*88' + did) });
+      this.toast(r.message || r.dialHint || ('کد ' + code + ' فعال شد — از داخلی همان را بگیرید'));
+    } catch (e) {
+      this.toast('فعال‌سازی کد تست ناموفق: ' + e.message);
+    } finally {
+      this.setState({ testInBusy: false });
+    }
+  }
+
   onCallback(e) {
     const c = this.state.call;
     if (!c || c.origId !== e.origId) return;
@@ -4307,12 +4339,12 @@ class LiveApp extends React.Component {
               <div>
                 <div style={{ fontWeight: 800, fontSize: 15 }}>تماس آزمایشی ورودی</div>
                 <div style={{ fontSize: 12.5, color: '#9FB0C8', marginTop: 4, lineHeight: 1.9 }}>
-                  شماره موبایل خودتان را وارد کنید تا تماس مثل یک تماس ورودی واقعی با همان CallerID روی DID شما برقرار شود — در «تماس‌های زنده» و «تماس‌های ورودی» ببینید.
+                  ۱) موبایل خود را وارد کنید ۲) یک کد کوتاه (مثلاً ۲۳) بگذارید ۳) «فعال‌سازی کد» را بزنید — بعد از داخلی خود فقط همان کد را بگیرید تا تماس مثل ورودی واقعی با CallerID شما روی DIDتان برود.
                 </div>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 12 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(160px,1fr))', gap: 12 }}>
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11, color: '#9FB0C8', fontWeight: 600 }}>
-                  شماره من (CallerID)
+                  شماره من (CallerID موبایل)
                   <input
                     value={s.testInCid || ''}
                     onChange={e => this.setState({ testInCid: e.target.value })}
@@ -4322,7 +4354,7 @@ class LiveApp extends React.Component {
                   />
                 </label>
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11, color: '#9FB0C8', fontWeight: 600 }}>
-                  DID مقصد
+                  DID مقصد (مسیر واقعی)
                   <select
                     value={s.testInDid || ((d.dids || [])[0] && (d.dids || [])[0].did) || ''}
                     onChange={e => this.setState({ testInDid: e.target.value })}
@@ -4332,27 +4364,51 @@ class LiveApp extends React.Component {
                     {(d.dids || []).map(x => <option key={x.did} value={x.did} style={{ color: '#0B2545' }}>{x.did}</option>)}
                   </select>
                 </label>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11, color: '#9FB0C8', fontWeight: 600 }}>
+                  کد شماره‌گیری از داخلی
+                  <input
+                    value={s.testInCode || ''}
+                    onChange={e => this.setState({ testInCode: e.target.value })}
+                    placeholder="23"
+                    dir="ltr"
+                    style={{ border: '1px solid rgba(255,255,255,.25)', borderRadius: 10, padding: '9px 12px', background: 'rgba(255,255,255,.08)', fontSize: 18, fontWeight: 800, outline: 'none', fontFamily: 'inherit', color: '#fff', textAlign: 'center', letterSpacing: 2 }}
+                  />
+                </label>
               </div>
+              {(s.testInDialCode || s.testInCode) ? (
+                <div style={{ background: 'rgba(14,124,123,.25)', border: '1px solid rgba(43,179,163,.45)', borderRadius: 12, padding: '12px 14px' }}>
+                  <div style={{ fontSize: 12, color: '#9FB0C8', marginBottom: 4 }}>از داخلی خود این را بگیرید:</div>
+                  <div dir="ltr" style={{ fontSize: 28, fontWeight: 800, letterSpacing: 3 }}>{s.testInDialCode || s.testInCode || '23'}</div>
+                  <div style={{ fontSize: 11.5, color: '#9FB0C8', marginTop: 6, lineHeight: 1.8 }}>
+                    جایگزین: <b dir="ltr">{s.testInStarCode || ('*88' + (s.testInDid || ((d.dids || [])[0] && (d.dids || [])[0].did) || '…'))}</b>
+                    {' '}· فقط برای داخلی شما؛ دیگران با گرفتن همین رقم مسیر عادی دارند.
+                  </div>
+                </div>
+              ) : null}
               <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: '#C7D6EA', cursor: 'pointer' }}>
                 <input type="checkbox" checked={!!s.testInHear} onChange={e => this.setState({ testInHear: e.target.checked })} />
-                اول داخلی من زنگ بخورد تا خودم مسیر IVR را بشنوم
+                دکمه پنل: اول داخلی من زنگ بخورد تا خودم مسیر را بشنوم
               </label>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <button
                   type="button"
                   disabled={!!s.testInBusy}
-                  onClick={() => this.runSimulateInbound()}
-                  style={{ border: 'none', background: 'linear-gradient(135deg,#0E7C7B,#1D4E89)', color: '#fff', padding: '10px 16px', borderRadius: 12, cursor: s.testInBusy ? 'wait' : 'pointer', fontFamily: 'inherit', fontWeight: 700, fontSize: 13 }}
+                  onClick={() => this.saveTestInboundSetup()}
+                  style={{ border: 'none', background: 'linear-gradient(135deg,#0E7C7B,#2BB3A3)', color: '#fff', padding: '10px 16px', borderRadius: 12, cursor: s.testInBusy ? 'wait' : 'pointer', fontFamily: 'inherit', fontWeight: 700, fontSize: 13 }}
                 >
-                  {s.testInBusy ? 'در حال برقراری…' : 'برقراری تماس آزمایشی'}
+                  {s.testInBusy ? 'در حال ذخیره…' : 'فعال‌سازی کد (بعد فقط همین کد را بگیرید)'}
                 </button>
                 <button
                   type="button"
-                  onClick={() => this.saveTestInboundCid()}
-                  style={{ border: '1px solid rgba(255,255,255,.3)', background: 'transparent', color: '#fff', padding: '10px 14px', borderRadius: 12, cursor: 'pointer', fontFamily: 'inherit', fontSize: 13 }}
+                  disabled={!!s.testInBusy}
+                  onClick={() => this.runSimulateInbound()}
+                  style={{ border: '1px solid rgba(255,255,255,.35)', background: 'rgba(255,255,255,.08)', color: '#fff', padding: '10px 14px', borderRadius: 12, cursor: s.testInBusy ? 'wait' : 'pointer', fontFamily: 'inherit', fontWeight: 700, fontSize: 13 }}
                 >
-                  ذخیره برای *88 روی داخلی من
+                  برقراری از پنل (بدون گوشی)
                 </button>
+              </div>
+              <div style={{ fontSize: 11.5, color: '#7A889C', lineHeight: 1.8 }}>
+                نیاز به داخلی روی کاربر دارید. گرفتن فقط DID واقعی از داخلی، تماس ورودی شبیه‌سازی نمی‌کند — باید کد کوتاه فعال‌شده یا <b dir="ltr">*88</b>+DID باشد.
               </div>
             </div>
           ) : null}

@@ -24,7 +24,10 @@ import { cleanFeatures, normalizeInboundDid, planLabel, tenantAccess } from './t
 import { assertTenantStorageRoom, callStorageBytes, DEFAULT_STORAGE_MB, storageSnapshot, tenantUsedBytes } from './tenant-storage';
 
 const run = promisify(execFile);
-const digits = (s: any) => String(s ?? '').replace(/\D/g, '');
+const digits = (s: any) => String(s ?? '')
+  .replace(/[۰-۹]/g, (x) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(x)))
+  .replace(/[٠-٩]/g, (x) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(x)))
+  .replace(/\D/g, '');
 /** Operator delivers mobiles as 9…, 98… or 0098…; store them in the standard 0… form. */
 /** The call list carries the analysis but not the chat turns, and only the start of a long transcript. */
 function listAi(ai: any) {
@@ -406,9 +409,10 @@ export class CallsController {
     const allowed = can(me, 'calls', 'edit') || can(me, 'vroute', 'edit') || !!me.tenantId;
     if (!allowed) throw new ForbiddenException();
     const did = normalizeInboundDid(b.did);
-    if (!did || did.length < 3) throw new BadRequestException('شماره مقصد (DID) نامعتبر است');
+    // Allow short lab DIDs (e.g. 23) for platform route tests; tenants still must own the DID.
+    if (!did || did.length < 2) throw new BadRequestException('شماره مقصد (DID) نامعتبر است');
     const cidRaw = digits(b.cid);
-    if (cidRaw && cidRaw.length < 3) throw new BadRequestException('شماره تماس‌گیرنده نامعتبر است');
+    if (cidRaw && cidRaw.length < 2) throw new BadRequestException('شماره تماس‌گیرنده نامعتبر است');
     if (me.tenantId) {
       const own = await this.db.didAssignment.findFirst({ where: { tenantId: me.tenantId, did } });
       if (!own) throw new ForbiddenException('این DID به حساب شما تخصیص داده نشده است');
@@ -471,6 +475,48 @@ export class CallsController {
       data: { userId: me.id, userName: me.name, action: 'call.test_inbound_cid', target: ext, detail: { cid: cid || null, tenantId: me.tenantId || null } },
     });
     return { ...r, dialHint: 'از داخلی خود *88 + DID را بگیرید تا با همین CallerID وارد مسیر ورودی شوید' };
+  }
+
+  /**
+   * Register desk short-code (e.g. 23): dialing that code from your extension enters real inbound
+   * on the chosen DID with your mobile as CallerID. Others dialing the same digits keep normal routing.
+   */
+  @Post('calls/test-inbound-setup')
+  async saveTestInboundSetup(
+    @Body() b: { cid?: string; did?: string; code?: string; ext?: string },
+    @CurrentUser() me: Me,
+  ) {
+    const allowed = can(me, 'calls', 'edit') || can(me, 'vroute', 'edit') || !!me.tenantId;
+    if (!allowed) throw new ForbiddenException();
+    const ext = digits(b.ext || me.ext || '');
+    if (!ext) throw new BadRequestException('برای فعال‌سازی کد تست، داخلی کاربر لازم است (در پروفایل کاربر تنظیم شود)');
+    const did = normalizeInboundDid(b.did);
+    if (!did || did.length < 2) throw new BadRequestException('DID مقصد را انتخاب کنید');
+    const code = digits(b.code);
+    if (!code || code.length < 2 || code.length > 6) throw new BadRequestException('کد شماره‌گیری باید ۲ تا ۶ رقم باشد (مثلاً ۲۳)');
+    const cid = digits(b.cid);
+    if (!cid || cid.length < 10) throw new BadRequestException('شماره موبایل را کامل وارد کنید (مثلاً ۰۹۱۲…)');
+    if (me.tenantId) {
+      const own = await this.db.didAssignment.findFirst({ where: { tenantId: me.tenantId, did } });
+      if (!own) throw new ForbiddenException('این DID به حساب شما تخصیص داده نشده است');
+    }
+    if (!this.ast.ami.connected) throw new BadRequestException('اتصال به مرکز تلفن برقرار نیست');
+    try {
+      const r = await this.ast.setTestInboundSetup({ ext, callerId: cid, did, code });
+      await this.db.auditLog.create({
+        data: {
+          userId: me.id, userName: me.name, action: 'call.test_inbound_setup', target: code,
+          detail: { cid, did, ext, code, tenantId: me.tenantId || null },
+        },
+      });
+      return {
+        ...r,
+        message: `از داخلی خود فقط ${code} را بگیرید تا تماس ورودی روی ${did} با CallerID ${cid} برقرار شود`,
+        dialHint: `شماره‌گیری از داخلی: ${code}  ·  جایگزین: ${r.starCode}`,
+      };
+    } catch (e: any) {
+      throw new BadRequestException(e?.message || 'ذخیره کد تست ناموفق بود');
+    }
   }
 
   @Post('calls/hangup')

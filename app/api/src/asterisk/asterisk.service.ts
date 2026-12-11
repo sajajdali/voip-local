@@ -145,6 +145,49 @@ export class AsteriskService extends EventEmitter implements OnModuleInit {
     return { ok: true, cleared: false, ext: e, cid };
   }
 
+  private async dbGet(family: string, key: string): Promise<string> {
+    try {
+      const r = await this.ami.action({ Action: 'DBGet', Family: family, Key: key });
+      return String(r?.Val || r?.Value || '');
+    } catch {
+      return '';
+    }
+  }
+
+  /**
+   * Register desk short-code → inbound sim for this extension only.
+   * AstDB: cctestcode/<code>=ext, cctestcodebyext/<ext>=code, cctestdid/<ext>, cctestcid/<ext>
+   */
+  async setTestInboundSetup(opts: { ext: string; callerId: string; did: string; code: string }) {
+    const dig = (s: any) => String(s ?? '')
+      .replace(/[۰-۹]/g, (x) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(x)))
+      .replace(/[٠-٩]/g, (x) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(x)))
+      .replace(/\D/g, '');
+    const e = dig(opts.ext);
+    const cid = dig(opts.callerId);
+    const did = dig(opts.did);
+    const code = dig(opts.code);
+    if (!e) throw new Error('داخلی نامعتبر');
+    if (!did) throw new Error('DID نامعتبر');
+    if (!code || code.length < 2 || code.length > 6) throw new Error('کد شماره‌گیری باید ۲ تا ۶ رقم باشد');
+    if (!cid || cid.length < 10) throw new Error('شماره موبایل را کامل وارد کنید');
+
+    const owner = await this.dbGet('cctestcode', code);
+    if (owner && owner !== e) throw new Error('کد ' + code + ' قبلاً برای داخلی دیگری ثبت شده است');
+
+    const prev = await this.dbGet('cctestcodebyext', e);
+    if (prev && prev !== code) {
+      const prevOwner = await this.dbGet('cctestcode', prev);
+      if (!prevOwner || prevOwner === e) await this.ami.action({ Action: 'DBDel', Family: 'cctestcode', Key: prev }).catch(() => null);
+    }
+
+    await this.ami.action({ Action: 'DBPut', Family: 'cctestcid', Key: e, Val: cid });
+    await this.ami.action({ Action: 'DBPut', Family: 'cctestdid', Key: e, Val: did });
+    await this.ami.action({ Action: 'DBPut', Family: 'cctestcode', Key: code, Val: e });
+    await this.ami.action({ Action: 'DBPut', Family: 'cctestcodebyext', Key: e, Val: code });
+    return { ok: true, ext: e, cid, did, code, dialCode: code, starCode: '*88' + did };
+  }
+
   hangupExt(opExt: string) {
     return this.ami.action({ Action: 'Hangup', Channel: `/^PJSIP\\/${opExt}-.*$/` }).catch(() => null);
   }
