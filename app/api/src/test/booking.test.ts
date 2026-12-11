@@ -7,6 +7,7 @@ import {
   applyDoctorIds, bookingGraphLayout, cleanBookingGraph, doctorApiIds,
   normalizeMobile, numberFa, parseDays, reminderCallFile, runBooking, runCancelNotice, runReminder, runTracking, sayCode, sayDate, sayMobile, stagesReached, stoppedAt, validNationalCode,
 } from '../booking';
+import { LOCAL_VOIP_BASE, localListDaysPayload, localizeBookingBaseUrl } from '../booking-local-voip';
 import { AgiChan, AgiHangup, startFastAgi } from '../fastagi';
 import { destTarget, generate } from '../asterisk/generator';
 
@@ -59,6 +60,18 @@ describe('validation', () => {
     } });
     assert.deepEqual(ft, { doctor: '4', settingId: '3', days: [[1793519460, 1793520000], [1793606400]] });
     assert.equal(parseDays({ doctor_selected: null, appointment_setting_id: null, empty_times: null }), null);
+  });
+  it('local on-Neuron VoIP stub list_days is parseable and rewrites off-box hosts', () => {
+    const ft = parseDays(localListDaysPayload('6', '1'));
+    assert.ok(ft);
+    assert.equal(ft!.doctor, '6');
+    assert.ok(ft!.days.length >= 1);
+    assert.ok(ft!.days[0].length >= 1);
+    assert.equal(localizeBookingBaseUrl('https://v2.selakteb.com/api/v1/voip'), LOCAL_VOIP_BASE);
+    assert.equal(localizeBookingBaseUrl('http://192.168.88.254:8084/api/v1/voip'), LOCAL_VOIP_BASE);
+    assert.equal(localizeBookingBaseUrl('https://app.mata-app.com/api/v1/voip'), LOCAL_VOIP_BASE);
+    assert.equal(localizeBookingBaseUrl(LOCAL_VOIP_BASE), LOCAL_VOIP_BASE);
+    assert.equal(BOOKING_DEFAULTS.baseUrl, LOCAL_VOIP_BASE);
   });
   it('writes a reminder call file for the booking system request', () => {
     const c = reminderCallFile({ mobile: '9121234567', time: '10:30', tracking_code: '85504499', appointment_id: 77 }, { ...BOOKING_DEFAULTS }, '982191090022');
@@ -132,7 +145,7 @@ describe('booking (key 2)', () => {
     assert.equal(c.st.survey, 5);
     assert.deepEqual(calls.store[0], ['09121234567', '4', T[0][1], '1111111111']);
     assert.deepEqual(ch.asked, [MSG.treated, MSG.chooseTime, MSG.chooseTime, MSG.codeMeli, MSG.mobileConfirm, MSG.survey]);
-    assert.ok(ch.heard.includes(MSG.firstVisit));
+    assert.ok(!ch.heard.includes(MSG.firstVisit));
     assert.ok(ch.heard.includes(MSG.mobileAuto));
     const yc = ch.heard.indexOf(MSG.yourCode);
     assert.deepEqual(ch.heard.slice(yc, yc + 9), [MSG.yourCode, ...sayCode('85504499'), MSG.forDay]);

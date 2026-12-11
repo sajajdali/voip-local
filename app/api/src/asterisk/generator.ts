@@ -749,7 +749,8 @@ function dialplan(cfg: VoipConfig, opts: { hookUrl: string; hookSecret: string }
   ]);
 
   // --- what extensions can dial (short numbers resolve via CC_TNPREFIX for tenant phones)
-  const internal: string[] = ['include => cc-internal-ext'];
+  // cc-inbound-test (_X. only) runs first so owned short codes like «23» become inbound, else fall through.
+  const internal: string[] = ['include => cc-inbound-test', 'include => cc-internal-ext'];
   // Per-dial-number GotoIf chain when several tenants share the same n (plus platform)
   const byDial = new Map<string, { tenantId?: string; sip: string }[]>();
   for (const e of cfg.exts) {
@@ -814,6 +815,21 @@ function dialplan(cfg: VoipConfig, opts: { hookUrl: string; hookSecret: string }
       rgDial.push(...lines);
     }
   }
+  // Owned desk short-code → real inbound (AstDB cctestcode/<code>=owner ext; cctestdid/cctestcid per owner).
+  // Only digits (_X.); *88 / *77 stay in cc-internal-ext. Non-owners fall through to normal short dial.
+  X('cc-inbound-test', [
+    'exten => _X.,1,GotoIf($[${DB_EXISTS(cctestcode/${EXTEN})}]?own)',
+    ' same => n,Goto(cc-internal-ext,${EXTEN},1)',
+    ' same => n(own),GotoIf($["${DB(cctestcode/${EXTEN})}"="${FILTER(0-9,${CALLERID(num)})}"]?run)',
+    ' same => n,Goto(cc-internal-ext,${EXTEN},1)',
+    ' same => n(run),NoOp(inbound test code ${EXTEN})',
+    ' same => n,Set(CC_TESTCID=${DB(cctestcid/${FILTER(0-9,${CALLERID(num)})})})',
+    ' same => n,Set(__CC_DID=${DB(cctestdid/${FILTER(0-9,${CALLERID(num)})})})',
+    ' same => n,GotoIf($["${CC_DID}"=""]?nodid)',
+    ' same => n,ExecIf($["${CC_TESTCID}"!=""]?Set(CALLERID(num)=${CC_TESTCID}))',
+    ' same => n,Goto(cc-inbound,s,1)',
+    ' same => n(nodid),Goto(cc-internal-ext,${EXTEN},1)',
+  ]);
   X('cc-internal-ext', [
     ...shortDial,
     ...qDial,
@@ -823,8 +839,9 @@ function dialplan(cfg: VoipConfig, opts: { hookUrl: string; hookSecret: string }
     // the booking line's own codes, for desk-phone tests (booking menu / follow-up)
     ...(cfg.booking?.enabled && /^[0-9*#]+$/.test(cfg.booking.code || '') ? [`exten => ${cfg.booking.code},1,Goto(cc-book,s,1)`] : []),
     ...(cfg.booking?.enabled && /^[0-9*#]+$/.test(cfg.booking.trackCode || '') ? [`exten => ${cfg.booking.trackCode},1,Goto(cc-book,track,1)`] : []),
-    // *88<DID>: test an inbound route from a desk phone (caller ID = this extension)
-    'exten => _*88.,1,Set(CALLERID(num)=${CALLERID(num)})',
+    // *88<DID>: desk-phone inbound sim. Prefer AstDB cctestcid/<ext> (panel «شماره من»), else keep extension CID.
+    'exten => _*88.,1,Set(CC_TESTCID=${DB(cctestcid/${FILTER(0-9,${CALLERID(num)})})})',
+    ' same => n,ExecIf($["${CC_TESTCID}"!=""]?Set(CALLERID(num)=${CC_TESTCID}):Set(CALLERID(num)=${CALLERID(num)}))',
     ' same => n,Set(__CC_DID=${EXTEN:3})',
     ' same => n,Goto(cc-inbound,s,1)',
     'exten => *43,1,Answer()',

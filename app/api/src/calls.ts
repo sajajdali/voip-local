@@ -24,7 +24,10 @@ import { cleanFeatures, normalizeInboundDid, planLabel, tenantAccess } from './t
 import { assertTenantStorageRoom, callStorageBytes, DEFAULT_STORAGE_MB, storageSnapshot, tenantUsedBytes } from './tenant-storage';
 
 const run = promisify(execFile);
-const digits = (s: any) => String(s ?? '').replace(/\D/g, '');
+const digits = (s: any) => String(s ?? '')
+  .replace(/[۰-۹]/g, (x) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(x)))
+  .replace(/[٠-٩]/g, (x) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(x)))
+  .replace(/\D/g, '');
 /** Operator delivers mobiles as 9…, 98… or 0098…; store them in the standard 0… form. */
 /** The call list carries the analysis but not the chat turns, and only the start of a long transcript. */
 function listAi(ai: any) {
@@ -78,10 +81,23 @@ export async function audioInfo(file: string) {
 
 interface Orig { opExt: string; number: string; name: string; vmId: string | null; userId: string; at: number; note?: string; callId?: string; sip?: string }
 
+/** Soft rate limit for inbound test originates (per user). */
+export function assertSimulateInboundRate(hits: number[], now = Date.now(), windowMs = 60_000, max = 5) {
+  const recent = hits.filter(t => now - t < windowMs);
+  if (recent.length >= max) {
+    const wait = Math.ceil((windowMs - (now - recent[0])) / 1000);
+    throw new BadRequestException(`لطفاً ${wait} ثانیه صبر کنید و دوباره تست کنید`);
+  }
+  recent.push(now);
+  return recent;
+}
+
 @Injectable()
 export class CallsService {
   private log = new Logger('Calls');
   origs = new Map<string, Orig>();
+  /** userId → recent simulate-inbound timestamps */
+  simHits = new Map<string, number[]>();
 
   constructor(private db: PrismaService, private bus: Bus, private patients: PatientsService, private store: ConfigStore, private ai: AiService, private ast: AsteriskService, private hooks: WebhookService, private aiAgent: AiAgentService) {
     ast.on('ami', (m: any) => {
@@ -91,6 +107,10 @@ export class CallsService {
       }
     });
     setInterval(() => { const t = Date.now(); for (const [id, o] of this.origs) if (t - o.at > 3 * 3600e3) this.origs.delete(id); }, 600e3);
+  }
+
+  noteSimulateInbound(userId: string) {
+    this.simHits.set(userId, assertSimulateInboundRate(this.simHits.get(userId) || []));
   }
 
   async list(from = jAddDays(-120), scope?: any) {
@@ -375,6 +395,128 @@ export class CallsController {
     await this.ast.originate(sip, number, origId, String(b.name || number), b.vmId || null);
     await this.db.auditLog.create({ data: { userId: me.id, userName: me.name, action: 'call.originate', target: number, detail: { vmId: b.vmId || null, ext: row.n, sip, tenantId: me.tenantId || null } } });
     return { origId };
+  }
+
+  /**
+   * Panel / account «تماس آزمایشی ورودی»: AMI into real from-trunk / cc-inbound with custom CallerID.
+   * Tenant users may only use DIDs assigned to their tenant; platform needs calls or vroute edit.
+   */
+  @Post('calls/simulate-inbound')
+  async simulateInbound(
+    @Body() b: { did: string; cid?: string; name?: string; ext?: string; hear?: boolean },
+    @CurrentUser() me: Me,
+  ) {
+    const allowed = can(me, 'calls', 'edit') || can(me, 'vroute', 'edit') || !!me.tenantId;
+    if (!allowed) throw new ForbiddenException();
+    const did = normalizeInboundDid(b.did);
+    // Allow short lab DIDs (e.g. 23) for platform route tests; tenants still must own the DID.
+    if (!did || did.length < 2) throw new BadRequestException('شماره مقصد (DID) نامعتبر است');
+    const cidRaw = digits(b.cid);
+    if (cidRaw && cidRaw.length < 2) throw new BadRequestException('شماره تماس‌گیرنده نامعتبر است');
+    if (me.tenantId) {
+      const own = await this.db.didAssignment.findFirst({ where: { tenantId: me.tenantId, did } });
+      if (!own) throw new ForbiddenException('این DID به حساب شما تخصیص داده نشده است');
+    }
+    this.calls.noteSimulateInbound(me.id);
+    if (!this.ast.ami.connected) throw new BadRequestException('اتصال به مرکز تلفن برقرار نیست');
+
+    // Default: Local/@from-trunk (agents see inbound). hear:true rings a desk first so the tester hears IVR/queue.
+    let hearSip: string | null = null;
+    if (b.hear === true) {
+      const ext = b.ext ? String(b.ext) : me.ext;
+      if (!ext) throw new BadRequestException('برای شنیدن مسیر، یک داخلی انتخاب کنید');
+      const cfg = await this.store.forUser(me);
+      const row = (cfg.exts || []).find((e: any) => e.n === ext || e.sip === ext);
+      if (!row) throw new BadRequestException('داخلی ' + ext + ' تعریف نشده است');
+      hearSip = String(row.sip || row.n);
+      if ((this.ast.live.exts[hearSip] || this.ast.live.exts[row.n])?.st === 'offline') {
+        throw new BadRequestException('گوشی داخلی ' + ext + ' خاموش یا ثبت‌نشده است');
+      }
+    }
+
+    const callerId = cidRaw || '0';
+    await this.ast.simulateInbound({
+      did,
+      callerId,
+      callerName: String(b.name || me.name || 'تست ورودی'),
+      hearSip,
+    });
+    const dialCode = '*88' + did;
+    await this.db.auditLog.create({
+      data: {
+        userId: me.id, userName: me.name, action: 'call.simulate_inbound', target: did,
+        detail: { cid: callerId, hearSip, dialCode, tenantId: me.tenantId || null },
+      },
+    });
+    return {
+      ok: true,
+      did,
+      cid: callerId === '0' ? '' : callerId,
+      dialCode,
+      mode: hearSip ? 'hear' : 'local',
+      message: hearSip
+        ? 'گوشی داخلی زنگ می‌خورد؛ بعد از پاسخ، مسیر ورودی با CallerID شما اجرا می‌شود'
+        : 'تماس آزمایشی ورودی برقرار شد — در تماس‌های زنده / ورودی ببینید',
+    };
+  }
+
+  /** Save preferred CallerID for desk *88 (AstDB cctestcid/<ext>). */
+  @Post('calls/test-inbound-cid')
+  async saveTestInboundCid(@Body() b: { cid?: string; ext?: string }, @CurrentUser() me: Me) {
+    const allowed = can(me, 'calls', 'edit') || can(me, 'vroute', 'edit') || !!me.tenantId;
+    if (!allowed) throw new ForbiddenException();
+    const ext = digits(b.ext || me.ext || '');
+    if (!ext) throw new BadRequestException('برای ذخیره شماره تست، داخلی کاربر لازم است');
+    if (!this.ast.ami.connected) throw new BadRequestException('اتصال به مرکز تلفن برقرار نیست');
+    const cid = digits(b.cid || '');
+    if (cid && cid.length < 10) throw new BadRequestException('شماره موبایل را کامل وارد کنید (مثلاً ۰۹۱۲…)');
+    const r = await this.ast.setTestInboundCid(ext, cid);
+    await this.db.auditLog.create({
+      data: { userId: me.id, userName: me.name, action: 'call.test_inbound_cid', target: ext, detail: { cid: cid || null, tenantId: me.tenantId || null } },
+    });
+    return { ...r, dialHint: 'از داخلی خود *88 + DID را بگیرید تا با همین CallerID وارد مسیر ورودی شوید' };
+  }
+
+  /**
+   * Register desk short-code (e.g. 23): dialing that code from your extension enters real inbound
+   * on the chosen DID with your mobile as CallerID. Others dialing the same digits keep normal routing.
+   */
+  @Post('calls/test-inbound-setup')
+  async saveTestInboundSetup(
+    @Body() b: { cid?: string; did?: string; code?: string; ext?: string },
+    @CurrentUser() me: Me,
+  ) {
+    const allowed = can(me, 'calls', 'edit') || can(me, 'vroute', 'edit') || !!me.tenantId;
+    if (!allowed) throw new ForbiddenException();
+    const ext = digits(b.ext || me.ext || '');
+    if (!ext) throw new BadRequestException('برای فعال‌سازی کد تست، داخلی کاربر لازم است (در پروفایل کاربر تنظیم شود)');
+    const did = normalizeInboundDid(b.did);
+    if (!did || did.length < 2) throw new BadRequestException('DID مقصد را انتخاب کنید');
+    const code = digits(b.code);
+    if (!code || code.length < 2 || code.length > 6) throw new BadRequestException('کد شماره‌گیری باید ۲ تا ۶ رقم باشد (مثلاً ۲۳)');
+    const cid = digits(b.cid);
+    if (!cid || cid.length < 10) throw new BadRequestException('شماره موبایل را کامل وارد کنید (مثلاً ۰۹۱۲…)');
+    if (me.tenantId) {
+      const own = await this.db.didAssignment.findFirst({ where: { tenantId: me.tenantId, did } });
+      if (!own) throw new ForbiddenException('این DID به حساب شما تخصیص داده نشده است');
+    }
+    if (!this.ast.ami.connected) throw new BadRequestException('اتصال به مرکز تلفن برقرار نیست');
+    try {
+      const r = await this.ast.setTestInboundSetup({ ext, callerId: cid, did, code });
+      await this.db.auditLog.create({
+        data: {
+          userId: me.id, userName: me.name, action: 'call.test_inbound_setup', target: code,
+          detail: { cid, did, ext, code, tenantId: me.tenantId || null },
+        },
+      });
+      return {
+        ...r,
+        message: `از داخلی خود فقط ${code} را بگیرید تا تماس ورودی روی ${did} با CallerID ${cid} برقرار شود`,
+        dialHint: `شماره‌گیری از داخلی: ${code}  ·  جایگزین: ${r.starCode}`,
+      };
+    } catch (e: any) {
+      throw new BadRequestException(e?.message || 'ذخیره کد تست ناموفق بود');
+    }
   }
 
   @Post('calls/hangup')

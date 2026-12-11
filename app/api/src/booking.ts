@@ -20,6 +20,7 @@ import { env } from './env';
 import { AgiChan, AgiChannel, AgiHangup, startFastAgi } from './fastagi';
 import { TZ, hhmm, jAddDays, jalaliDate, jalaliToDate, todayJ } from './jalali';
 import { PrismaService } from './prisma.service';
+import { localizeBookingBaseUrl } from './booking-local-voip';
 import { C, al, fill, font, headerRow, sheetBase, titleBlock } from './reports';
 import * as ExcelJS from 'exceljs';
 
@@ -89,7 +90,8 @@ export interface BookingSettings {
 // the old IVR's values: doctor 4 asked for (the API picks the doctor), place 1, kind 1, 6 s per answer, 3 tries
 export const BOOKING_DEFAULTS: BookingSettings = {
   enabled: false, code: '*643', trackCode: '*644',
-  baseUrl: 'https://app.mata-app.com/api/v1/voip', user: '', pass: '', apiTimeout: 12,
+  // On-Neuron stub (LocalVoipController) — never point voip-local at SelakTeb/Mata/Mac by default
+  baseUrl: 'http://127.0.0.1:3000/api/v1/voip', user: '', pass: '', apiTimeout: 12,
   doctorId: '4', placeId: '1', kind: '1',
   askTreated: false, askNationalCode: true, allowCancel: true, survey: true, surveyMaxSec: 30,
   digitTimeout: 6, retries: 3,
@@ -714,7 +716,7 @@ export async function runBooking(ctx: FlowCtx) {
     const ft = await call('apiTimes', () => api.freeTimes(), r => (r ? r.days.reduce((a, d) => a + d.length, 0) + ' times · doctor ' + r.doctor : 'no schedule'));
     if (!ft || !ft.days.length) { st.result = 'no_slots'; await play(MSG.noTimes); return; }
     st.doctor = ft.doctor;
-    await play(MSG.firstVisit);
+    // Skip former test intro (mata/amiri_first_visit).
     // the first free time; 2 = the next time (on to the next day after the last), 3 = the next day, * = main menu
     let day = 0, idx = 0, bad = 0;
     for (;;) {
@@ -974,7 +976,9 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
   async settings(tenantId?: string | null): Promise<BookingSettings> {
     const wrap = (data: any): BookingSettings => {
       const merged = { ...BOOKING_DEFAULTS, ...(data || {}) };
-      return { ...merged, ...cleanBookingGraph(merged) };
+      const graph = cleanBookingGraph(merged);
+      // Always keep booking traffic on-Neuron (rewrite SelakTeb / Mata / Mac hosts)
+      return { ...merged, ...graph, baseUrl: localizeBookingBaseUrl(String(merged.baseUrl || '')) };
     };
     if (tenantId) {
       const r = await this.db.tenantConfig.findUnique({ where: { tenantId_key: { tenantId, key: 'booking' } } });
@@ -1041,8 +1045,9 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
     const val = (k: keyof BookingSettings) => b[k] ?? cur[k];
     const code = (k: 'code' | 'trackCode') => String(val(k) || '').replace(/[^0-9*#]/g, '').slice(0, 8);
     const dest = (k: 'backDest' | 'fallback') => { const x = String(val(k) || ''); return x === 'book' || x === 'booktrack' ? '' : x; };
-    const baseUrl = String(val('baseUrl') || '').trim();
-    if (baseUrl && !/^https?:\/\/\S+$/i.test(baseUrl)) throw new BadRequestException('آدرس API باید با http:// یا https:// شروع شود');
+    const rawBase = String(val('baseUrl') || '').trim();
+    if (rawBase && !/^https?:\/\/\S+$/i.test(rawBase)) throw new BadRequestException('آدرس API باید با http:// یا https:// شروع شود');
+    const baseUrl = localizeBookingBaseUrl(rawBase);
     const graph = cleanBookingGraph(b, cur);
     const next: BookingSettings = {
       enabled: !!val('enabled'), code: code('code'), trackCode: code('trackCode'),
