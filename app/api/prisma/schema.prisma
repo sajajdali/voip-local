@@ -383,6 +383,34 @@ model ReferralEvent {
   @@index([referralId])
 }
 
+/// Platform broadcast notice («اعلان گروهی»): shown to every admin/manager until expiresAt or per-user dismiss.
+model BroadcastNotice {
+  id            String                   @id @default(cuid())
+  title         String
+  body          String
+  expiresAt     DateTime
+  active        Boolean                  @default(true)
+  createdById   String?
+  createdByName String?
+  createdAt     DateTime                 @default(now())
+  updatedAt     DateTime                 @updatedAt
+  dismissals    BroadcastNoticeDismiss[]
+
+  @@index([expiresAt])
+  @@index([active, expiresAt])
+}
+
+/// Per-admin dismiss of a broadcast notice (same notice can stay visible for others).
+model BroadcastNoticeDismiss {
+  noticeId    String
+  notice      BroadcastNotice @relation(fields: [noticeId], references: [id], onDelete: Cascade)
+  userId      String
+  dismissedAt DateTime        @default(now())
+
+  @@id([noticeId, userId])
+  @@index([userId])
+}
+
 /// One call on the phone booking line («نوبت‌دهی تلفنی»): booking, follow-up, reminder or cancellation call.
 model BookingLog {
   id        Int       @id @default(autoincrement())

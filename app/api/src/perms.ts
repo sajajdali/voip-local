@@ -47,11 +47,12 @@ export const SECTIONS: Section[] = [
   { key: 'sys', label: 'وضعیت سرور', group: 'تنظیمات سامانه', actions: ['view'] },
   { key: 'users', label: 'کاربران و دسترسی‌ها', group: 'تنظیمات سامانه', actions: ALL },
   { key: 'tenants', label: 'مستأجرها و تخصیص DID', group: 'تنظیمات سامانه', actions: ALL },
+  { key: 'notices', label: 'اعلان گروهی', group: 'تنظیمات سامانه', actions: ALL },
 ];
 const KEYS = new Set(SECTIONS.map(s => s.key));
 
 /** Super-admin only — never granted to tenant users (even with role admin). */
-export const PLATFORM_SECTIONS = new Set(['vtrunk', 'tenants', 'vbackup', 'billing', 'usage', 'sys']);
+export const PLATFORM_SECTIONS = new Set(['vtrunk', 'tenants', 'vbackup', 'billing', 'usage', 'sys', 'notices']);
 
 /** Starting points for the «قالب» buttons and for users created before permissions existed. */
 export function rolePerms(role: string): Perms {

@@ -27,9 +27,10 @@ import { TenantsController, TenantsService } from './tenants';
 import { BillingController, BillingService } from './billing';
 import { CallEventsService } from './callevents';
 import { BookingCallsController, BookingController, BookingReportController, BookingService, BookingSurveysController } from './booking';
+import { NoticesController } from './notices';
 
 @Module({
-  controllers: [AuthController, CallsController, HooksController, ConfigController, MediaController, ReportsController, OpsReportController, OpConnController, WebhookController, BackupController, AiController, CrmController, AiAgentController, SystemController, UsageController, UsersController, CallReportsController, PatientCardController, SmsController, ReferralsController, BookingController, BookingCallsController, BookingReportController, BookingSurveysController, BillingController, TenantsController],
+  controllers: [AuthController, CallsController, HooksController, ConfigController, MediaController, ReportsController, OpsReportController, OpConnController, WebhookController, BackupController, AiController, CrmController, AiAgentController, SystemController, UsageController, UsersController, CallReportsController, PatientCardController, SmsController, ReferralsController, BookingController, BookingCallsController, BookingReportController, BookingSurveysController, BillingController, TenantsController, NoticesController],
   providers: [PrismaService, Bus, SmsService, AsteriskService, ConfigStore, CallsService, PatientsService, AiService, AiAgentService, LiveCallsService, SystemService, UsageService, WebhookService, BackupService, BookingService, BillingService, TenantsService, CallEventsService, LiveGateway, { provide: APP_GUARD, useClass: AuthGuard }],
 })
 export class AppModule {}

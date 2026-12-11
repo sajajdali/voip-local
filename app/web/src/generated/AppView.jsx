@@ -388,6 +388,15 @@ export default function AppView({ vm }) {
                         <span style={{fontSize: "11px", color: "#5B6B82", fontWeight: "600"}}>{vm.nav?.users?.count}</span>
                       </button>
                     </>) : null}
+                    {(vm.can?.notices) ? (<>
+                      <button onClick={vm.nav?.notices?.go} style={{display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "10px", textAlign: "right", border: "none", background: vm.nav?.notices?.sbg, padding: "10px 12px", borderRadius: "12px", cursor: "pointer", fontFamily: "inherit", width: "100%"}} styleHover="background:#F3F5F8">
+                        <span style={{display: "flex", flexDirection: "column", gap: "2px"}}>
+                          <span style={{fontSize: "13px", fontWeight: "600", color: "#0B2545"}}>{"اعلان گروهی"}</span>
+                          <span style={{fontSize: "11px", color: "#5B6B82"}}>{"اعلان برای مدیران در ورود به پنل"}</span>
+                        </span>
+                        <span style={{fontSize: "11px", color: "#5B6B82", fontWeight: "600"}}>{vm.nav?.notices?.count}</span>
+                      </button>
+                    </>) : null}
                     {(vm.can?.vbackup) ? (<>
                       <button onClick={vm.nav?.vbackup?.go} style={{display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "10px", textAlign: "right", border: "none", background: vm.nav?.vbackup?.sbg, padding: "10px 12px", borderRadius: "12px", cursor: "pointer", fontFamily: "inherit", width: "100%"}} styleHover="background:#F3F5F8">
                         <span style={{display: "flex", flexDirection: "column", gap: "2px"}}>
@@ -8403,6 +8412,15 @@ export default function AppView({ vm }) {
                     <div style={{fontSize: "11px", color: "#7A889C", marginTop: "2px", lineHeight: "1.7"}}>{"کلید ۱: لینک اپلیکیشن ماتا پیامک می‌شود؛ کلید ۲: ثبت نوبت ویزیت اول"}</div>
                   </div>
                   <button onClick={vm.bk2?.togTreated} style={{width: "42px", height: "24px", borderRadius: "99px", border: "none", background: vm.bk2?.treatedT?.bg, display: "flex", justifyContent: vm.bk2?.treatedT?.j, alignItems: "center", padding: "3px", cursor: "pointer", flexShrink: "0"}}>
+                    <span style={{width: "18px", height: "18px", borderRadius: "50%", background: "#fff", boxShadow: "0 1px 3px rgba(0,0,0,.25)"}} />
+                  </button>
+                </div>
+                <div style={{display: "flex", alignItems: "center", gap: "12px", border: "1px solid #E3E8EF", borderRadius: "14px", padding: "12px 14px"}}>
+                  <div style={{flex: "1"}}>
+                    <div style={{fontSize: "13px", fontWeight: "700"}}>{"آیا می‌خواهید کد ملی پرسیده شود؟"}</div>
+                    <div style={{fontSize: "11px", color: "#7A889C", marginTop: "2px", lineHeight: "1.7"}}>{"پیش‌فرض برای مقصد «شناسه‌های پیش‌فرض»؛ مقاصد نام‌دار می‌توانند جداگانه در IVR یا مقاصد نوبت تنظیم شوند"}</div>
+                  </div>
+                  <button onClick={vm.bk2?.togNational} style={{width: "42px", height: "24px", borderRadius: "99px", border: "none", background: vm.bk2?.nationalT?.bg, display: "flex", justifyContent: vm.bk2?.nationalT?.j, alignItems: "center", padding: "3px", cursor: "pointer", flexShrink: "0"}}>
                     <span style={{width: "18px", height: "18px", borderRadius: "50%", background: "#fff", boxShadow: "0 1px 3px rgba(0,0,0,.25)"}} />
                   </button>
                 </div>
