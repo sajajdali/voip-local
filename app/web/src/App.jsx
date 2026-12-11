@@ -996,46 +996,6 @@ class LiveApp extends React.Component {
     } catch (e) { this.toast('بارگذاری تنظیمات نوبت‌دهی ناموفق بود: ' + e.message); }
   }
 
-  /** Current AGI boolean option for an IVR dest (`book` or `book:<id>`). Default true. */
-  bookAgiOpt(dest, key, s = this.state) {
-    const f = s.bkgForm || (s.bkgData && s.bkgData.settings) || {};
-    if (!dest || dest === 'book') return f[key] !== false;
-    if (String(dest).startsWith('book:')) {
-      const id = String(dest).slice(5);
-      const docs = (f.doctors || this.bookDestRows(s) || []);
-      const hit = docs.find(d => d.id === id);
-      if (hit) return hit[key] !== false;
-    }
-    return true;
-  }
-  bookAskNational(dest, s = this.state) { return this.bookAgiOpt(dest, 'askNationalCode', s); }
-
-  /** Persist AGI option from IVR booking connection panel. */
-  async setBookAgiOpt(dest, key, on) {
-    const s = this.state;
-    const base = s.bkgForm || (s.bkgData && s.bkgData.settings) || {};
-    let next;
-    if (!dest || dest === 'book') {
-      next = { ...base, [key]: !!on, pass: base.pass || '' };
-    } else if (String(dest).startsWith('book:')) {
-      const id = String(dest).slice(5);
-      const doctors = (base.doctors || this.bookDestRows(s) || []).map(d => (
-        d.id === id ? { ...d, [key]: !!on } : d
-      ));
-      next = { ...base, doctors, pass: base.pass || '' };
-    } else return;
-    this.setState({ bkgForm: next });
-    try {
-      const r = await api('/booking', next, 'PUT');
-      this.setState(x => ({
-        bkgData: { ...(x.bkgData || { status: {}, recent: [] }), settings: r },
-        bkgForm: { ...next, ...r, pass: '' },
-      }));
-    } catch (e) {
-      this.toast('ذخیره گزینه AGI ناموفق بود: ' + e.message);
-    }
-  }
-  setBookAskNational(dest, on) { return this.setBookAgiOpt(dest, 'askNationalCode', on); }
 
   bookingVals(s) {
     const d = s.bkgData, st = d ? d.status : null;
@@ -4675,8 +4635,6 @@ export default class App extends LiveApp {
            generalDests={generalDests}
            bookDests={bookRows}
            onChange={setDestVal}
-           askNationalCode={this.bookAskNational(o.dest, s)}
-           onAskNationalCode={(on) => this.setBookAskNational(o.dest, on)}
          />
        ),
        del:()=>ui('opts',iv.opts.filter((x,j)=>j!==idx)),

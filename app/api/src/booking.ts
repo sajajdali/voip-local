@@ -55,8 +55,6 @@ export interface BookingDoctor {
   sectionId: string;
   officeId: string; // local id in `offices` catalog
   doctorId: string; // local id in `physicians` catalog (API doctor_id resolved from there)
-  /** When false, AGI skips the national-code prompt for this destination. Default true. */
-  askNationalCode?: boolean;
 }
 
 /** Named booking IVR option: digit → another booking IVR or a doctor. */
@@ -192,8 +190,7 @@ export function cleanDoctors(raw: any, sections: BookingSection[], offices: Book
     const name = faLabel(r?.name ?? r?.displayName) || ('مقصد ' + (doctorId || id));
     if (!doctorId || !officeId || !sectionId) continue;
     if (!secIds.has(sectionId) || !offIds.has(officeId) || !phyIds.has(doctorId)) continue;
-    const askNationalCode = r?.askNationalCode === false ? false : true;
-    out.push({ id, name, sectionId, officeId, doctorId, askNationalCode });
+    out.push({ id, name, sectionId, officeId, doctorId });
   }
   return out.slice(0, 200);
 }
@@ -636,17 +633,9 @@ export async function pickDoctorFromGraph(ctx: FlowCtx): Promise<string | null> 
 
 /** Apply a named booking destination (Issabel custom_destination equivalent) onto the call settings. */
 export function applyBookingDestination(s: BookingSettings, destLocalId: string): BookingSettings | null {
-  const d = (s.doctors || []).find(x => x.id === destLocalId);
   const ids = doctorApiIds(s, destLocalId);
   if (!ids) return null;
-  return {
-    ...s,
-    doctorId: ids.doctorId,
-    placeId: ids.placeId,
-    kind: ids.kind,
-    // Per-destination AGI options (Issabel custom_destination knobs)
-    askNationalCode: d?.askNationalCode === false ? false : true,
-  };
+  return { ...s, doctorId: ids.doctorId, placeId: ids.placeId, kind: ids.kind };
 }
 
 export async function runBooking(ctx: FlowCtx) {

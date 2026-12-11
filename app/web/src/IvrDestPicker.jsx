@@ -15,63 +15,17 @@ const selStyle = {
 
 const BOOK_KIND = '__book__';
 
-function Toggle({ on, onClick, label, hint }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 14,
-        width: '100%',
-        textAlign: 'right',
-        border: '1px solid ' + (on ? '#B7DFDC' : '#E3E8EF'),
-        background: on ? '#F2FAF9' : '#FAFBFC',
-        borderRadius: 12,
-        padding: '11px 12px',
-        cursor: 'pointer',
-        fontFamily: 'inherit',
-      }}
-    >
-      <span style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
-        <span style={{ fontSize: 13, fontWeight: 650, color: '#0B2545', lineHeight: 1.45 }}>{label}</span>
-        {hint ? <span style={{ fontSize: 11, color: '#5B6B82', lineHeight: 1.55 }}>{hint}</span> : null}
-      </span>
-      <span
-        aria-hidden
-        style={{
-          width: 42,
-          height: 24,
-          borderRadius: 99,
-          background: on ? '#0E7C7B' : '#C9D3E3',
-          display: 'flex',
-          justifyContent: on ? 'flex-end' : 'flex-start',
-          alignItems: 'center',
-          padding: 3,
-          flexShrink: 0,
-          transition: 'background .15s ease',
-        }}
-      >
-        <span style={{ width: 18, height: 18, borderRadius: '50%', background: '#fff', boxShadow: '0 1px 2px rgba(11,37,69,.18)' }} />
-      </span>
-    </button>
-  );
-}
-
 /**
  * Two-step IVR destination picker:
  * 1) choose action type including clear «اتصال به نوبت‌دهی»
- * 2) if booking — pick a named destination + AGI options (e.g. ask national code)
+ * 2) if booking — pick a named destination
+ * AGI options (e.g. کد ملی) live under global نوبت‌دهی settings, not per IVR key.
  */
 export default function IvrDestPicker({
   value,
   onChange,
   generalDests,
   bookDests,
-  askNationalCode = true,
-  onAskNationalCode,
 }) {
   const v = value || 'hang';
   const isBook = v === 'book' || String(v).startsWith('book:');
@@ -115,11 +69,11 @@ export default function IvrDestPicker({
           >
             <div style={{ fontSize: 12, fontWeight: 800, color: '#0A5C5B' }}>اتصال به نوبت‌دهی</div>
             <div style={{ fontSize: 11, color: '#5B6B82', marginTop: 3, lineHeight: 1.55 }}>
-              مقصد نام‌دار و گزینه‌های سناریوی AGI برای همین کلید
+              مقصد نام‌دار برای این کلید · گزینه‌های AGI در تنظیمات نوبت‌دهی
             </div>
           </div>
 
-          <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
             <label style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
               <span style={{ fontSize: 11, fontWeight: 700, color: '#3A4A63' }}>مقصد نوبت‌دهی</span>
               {(bookDests || []).length === 0 ? (
@@ -139,20 +93,6 @@ export default function IvrDestPicker({
                 ))}
               </select>
             </label>
-
-            <div style={{ height: 1, background: '#D5EBE8' }} />
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <div style={{ fontSize: 11, fontWeight: 800, color: '#0B2545' }}>گزینه‌های AGI</div>
-              <Toggle
-                on={askNationalCode !== false}
-                onClick={() => onAskNationalCode?.(askNationalCode === false)}
-                label="آیا می‌خواهید کد ملی پرسیده شود؟"
-                hint={askNationalCode !== false
-                  ? 'در طول تماس، AGI کد ملی را می‌پرسد و اعتبارسنجی می‌کند.'
-                  : 'پرسش کد ملی رد می‌شود؛ ثبت نوبت بدون کد ملی ادامه می‌یابد.'}
-              />
-            </div>
           </div>
         </div>
       ) : null}

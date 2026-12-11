@@ -401,7 +401,7 @@ export default function BookingDoctorGraph({ value, onChange, onTest }) {
     if (!physicians.length) { addPhysician(); return; }
     const id = nid('doc_');
     patch({
-      doctors: [...doctors, { id, name: 'مقصد نوبت جدید', sectionId: sections[0].id, officeId: offices[0].id, doctorId: physicians[0].id, askNationalCode: true }],
+      doctors: [...doctors, { id, name: 'مقصد نوبت جدید', sectionId: sections[0].id, officeId: offices[0].id, doctorId: physicians[0].id }],
     });
     setSel({ kind: 'doc', id });
     setTab('dests');
@@ -628,28 +628,6 @@ export default function BookingDoctorGraph({ value, onChange, onTest }) {
                       </select>
                     </label>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => updDoc(d.id, { askNationalCode: d.askNationalCode === false })}
-                    style={{
-                      display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
-                      width: '100%', textAlign: 'right', border: `1px solid ${d.askNationalCode === false ? C.line : '#B7DFDC'}`,
-                      background: d.askNationalCode === false ? '#FAFBFC' : C.tealSoft, borderRadius: 12, padding: '10px 12px',
-                      cursor: 'pointer', fontFamily: 'inherit',
-                    }}
-                  >
-                    <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                      <span style={{ fontSize: 13, fontWeight: 650, color: C.navy }}>آیا می‌خواهید کد ملی پرسیده شود؟</span>
-                      <span style={{ fontSize: 11, color: C.mute }}>گزینه AGI برای این مقصد؛ در IVR هم قابل تنظیم است</span>
-                    </span>
-                    <span style={{
-                      width: 42, height: 24, borderRadius: 99, flexShrink: 0, padding: 3,
-                      background: d.askNationalCode === false ? '#C9D3E3' : C.teal,
-                      display: 'flex', justifyContent: d.askNationalCode === false ? 'flex-start' : 'flex-end', alignItems: 'center',
-                    }}>
-                      <span style={{ width: 18, height: 18, borderRadius: '50%', background: '#fff' }} />
-                    </span>
-                  </button>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                     <TestBtn busy={tr?.busy} onClick={() => runTest('doctor', d.id)} />
                     <button type="button" onClick={() => delDoc(d.id)} style={btnDanger}>حذف</button>
