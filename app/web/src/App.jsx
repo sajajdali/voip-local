@@ -2,6 +2,8 @@
 // Edit those two files and re-run the script; do not edit App.jsx by hand.
 import React from 'react';
 import AppView from './generated/AppView.jsx';
+import BookingDoctorGraph from './BookingDoctorGraph.jsx';
+import IvrDestPicker from './IvrDestPicker.jsx';
 import { api, auth, socket } from './api.js';
 import { TODAY, MONTH_START, jAdd, jWeekday, jLong, WD_NAMES, jStr, jToDate, pad as jpad } from './jalali.js';
 
@@ -53,6 +55,8 @@ class LiveApp extends React.Component {
     OPS = b.operators;
     this.tenantInfo = b.tenant || null;
     this.applyBoot(b);
+    // Named booking destinations (book:<id>) are needed on IVR pages too — load once at boot.
+    if (CAN('vbook')) this.loadBooking();
     this.audio = new Audio();
     this.audio.preload = 'auto';
     this.audio.onended = () => this.setState({ paused: true });
@@ -161,6 +165,8 @@ class LiveApp extends React.Component {
     if (s.page === 'vai' && prev.page !== 'vai') this.loadAi();
     if (s.page === 'vcrm' && prev.page !== 'vcrm') this.loadCrm();
     if (s.page === 'vbook' && prev.page !== 'vbook') this.loadBooking();
+    // IVR destination picker needs named booking destinations even if user never opened نوبت‌دهی this session.
+    if (s.page === 'vivr' && prev.page !== 'vivr' && CAN('vbook') && !s.bkgLoaded) this.loadBooking();
     if (s.page === 'bookings' && (prev.page !== 'bookings' || prev.bcRange !== s.bcRange || prev.bcFrom !== s.bcFrom || prev.bcTo !== s.bcTo)) this.loadBookingCalls();
     if (s.page === 'breport' && (prev.page !== 'breport' || prev.brRange !== s.brRange || prev.brFrom !== s.brFrom || prev.brTo !== s.brTo)) this.loadBookingReport();
     if (s.page === 'bsurvey' && (prev.page !== 'bsurvey' || prev.bsRange !== s.bsRange)) this.loadBookingSurveys();
@@ -987,23 +993,40 @@ class LiveApp extends React.Component {
   }
 
   // ---- «نوبت‌دهی تلفنی»: Dr. Amiri's booking line (FastAGI, the old Issabel IVR's scenario and recordings)
-  async loadBooking() {
+  /** @param {boolean} [force] when true, replace the form from the server (used after save). */
+  async loadBooking(force) {
     try {
       const d = await api('/booking');
-      this.setState(st => ({ bkgData: d, bkgForm: st.bkgForm && st.page === 'vbook' && st.bkgLoaded ? st.bkgForm : { ...d.settings, pass: '' }, bkgLoaded: true }));
+      this.setState(st => ({
+        bkgData: d,
+        // Keep in-progress edits on the vbook page unless caller forces a server refresh.
+        bkgForm: !force && st.bkgForm && st.page === 'vbook' && st.bkgLoaded ? st.bkgForm : { ...d.settings, pass: '' },
+        bkgLoaded: true,
+      }));
     } catch (e) { this.toast('بارگذاری تنظیمات نوبت‌دهی ناموفق بود: ' + e.message); }
   }
 
+
   bookingVals(s) {
     const d = s.bkgData, st = d ? d.status : null;
-    const f = s.bkgForm || { enabled: false, code: '*643', trackCode: '*644', baseUrl: '', user: '', pass: '', apiTimeout: 12, doctorId: '4', placeId: '1', kind: '1', askTreated: true, allowCancel: true, survey: true, surveyMaxSec: 30, digitTimeout: 6, retries: 3, backDest: '', fallback: '', reminders: false, remindRetries: 2, remindRetryMin: 60, remindRing: 60 };
-    const setF = o => this.setState({ bkgForm: { ...f, ...o } });
+    const f = s.bkgForm || { enabled: false, code: '*643', trackCode: '*644', baseUrl: '', user: '', pass: '', apiTimeout: 12, doctorId: '4', placeId: '1', kind: '1', askTreated: false, askNationalCode: true, allowCancel: true, survey: true, surveyMaxSec: 30, digitTimeout: 6, retries: 3, backDest: '', fallback: '', reminders: false, remindRetries: 2, remindRetryMin: 60, remindRing: 60, sections: [], offices: [], physicians: [], doctors: [], bookingIvrs: [], rootIvrId: '' };
+    // Functional updates — a stale `f` closure was wiping doctors/sections on rapid edits then saving empty catalogs.
+    const setF = (o) => this.setState((prev) => {
+      const cur = prev.bkgForm || f;
+      const patch = typeof o === 'function' ? o(cur) : o;
+      return { bkgForm: { ...cur, ...patch } };
+    });
     const NUM = ['apiTimeout', 'surveyMaxSec', 'digitTimeout', 'retries', 'remindRetries', 'remindRetryMin', 'remindRing'];
     const fa = n => (+n || 0).toLocaleString('fa-IR');
     const tg = on => ({ bg: on ? '#0E7C7B' : '#C9D3E3', j: on ? 'flex-end' : 'flex-start' });
     const persist = async extra => {
-      const r = await api('/booking', { ...f, ...(extra || {}) }, 'PUT');
-      this.setState(x => ({ bkgData: { ...(x.bkgData || { status: {}, recent: [] }), settings: r }, bkgForm: { ...f, ...r, pass: '' } }));
+      // Always read the latest form from state (not the render-time `f` snapshot).
+      const body = { ...(this.state.bkgForm || f), ...(extra || {}) };
+      const r = await api('/booking', body, 'PUT');
+      this.setState(x => ({
+        bkgData: { ...(x.bkgData || { status: {}, recent: [] }), settings: r },
+        bkgForm: { ...(x.bkgForm || f), ...r, pass: '' },
+      }));
       return r;
     };
     const KIND = { book: 'ثبت نوبت', mata: 'لینک ماتا', follow: 'پیگیری', remind: 'تماس یادآوری', cancelnotice: 'اطلاع لغو', none: '—' };
@@ -1018,12 +1041,12 @@ class LiveApp extends React.Component {
     const dests = this.mkDests(s).filter(x => x.id !== 'book' && x.id !== 'booktrack' && x.id !== 'hang');
     const host = typeof window !== 'undefined' ? window.location.origin : '';
     return { bk2: {
-      f, onT: tg(f.enabled), onLabel: f.enabled ? 'فعال' : 'غیرفعال', tog: () => setF({ enabled: !f.enabled }),
+      f, onT: tg(f.enabled), onLabel: f.enabled ? 'فعال' : 'غیرفعال', tog: () => setF((cur) => ({ enabled: !cur.enabled })),
       set: Object.fromEntries(Object.keys(f).map(k => [k, e => setF({ [k]: NUM.includes(k) ? (parseInt(e.target.value, 10) || 0) : e.target.value })])),
-      treatedT: tg(f.askTreated !== false), togTreated: () => setF({ askTreated: f.askTreated === false }),
-      cancelT: tg(f.allowCancel !== false), togCancel: () => setF({ allowCancel: f.allowCancel === false }),
-      surveyT: tg(f.survey !== false), togSurvey: () => setF({ survey: f.survey === false }),
-      remindT: tg(!!f.reminders), togRemind: () => setF({ reminders: !f.reminders }), remindOn: !!f.reminders,
+      nationalT: tg(f.askNationalCode !== false), togNational: () => setF((cur) => ({ askNationalCode: cur.askNationalCode === false })),
+      cancelT: tg(f.allowCancel !== false), togCancel: () => setF((cur) => ({ allowCancel: cur.allowCancel === false })),
+      surveyT: tg(f.survey !== false), togSurvey: () => setF((cur) => ({ survey: cur.survey === false })),
+      remindT: tg(!!f.reminders), togRemind: () => setF((cur) => ({ reminders: !cur.reminders })), remindOn: !!f.reminders,
       passPh: d && d.settings.hasPass ? 'ذخیره‌شده (برای تغییر، رمز جدید را وارد کنید)' : 'رمز API',
       backDests: [{ id: '', label: 'قطع تماس' }, ...dests], dests: [{ id: '', label: 'قطع تماس (بعد از «آرزوی سلامتی»)' }, ...dests],
       remindUrl: host + ((d && d.remindUrl) || '/api/booking/remind'),
@@ -1039,7 +1062,7 @@ class LiveApp extends React.Component {
       ],
       warn: !!(d && d.settings.enabled && st && !(st.listening && st.sounds)),
       save: async () => {
-        try { const r = await persist(); this.toast(r.enabled ? 'ذخیره شد؛ نوبت‌دهی فعال است (کد تست ' + (r.code || '—') + '، پیگیری ' + (r.trackCode || '—') + ')' : 'ذخیره شد (نوبت‌دهی خاموش است)'); setTimeout(() => this.loadBooking(), 1500); }
+        try { const r = await persist(); this.toast(r.enabled ? 'ذخیره شد؛ نوبت‌دهی فعال است (کد تست ' + (r.code || '—') + '، پیگیری ' + (r.trackCode || '—') + ')' : 'ذخیره شد (نوبت‌دهی خاموش است)'); setTimeout(() => this.loadBooking(true), 1500); }
         catch (e) { this.toast('ذخیره ناموفق بود: ' + e.message); }
       },
       testBusy: !!s.bkgBusy, testLabel: s.bkgBusy ? 'در حال استعلام…' : 'ذخیره و تست اتصال',
@@ -1049,7 +1072,7 @@ class LiveApp extends React.Component {
         catch (e) { this.setState({ bkgTest: { ok: false, error: e.message }, bkgBusy: false }); }
       },
       hasTest: !!t, testOk: !!(t && t.ok), testBad: !!(t && !t.ok),
-      testText: t ? (t.ok ? (t.count ? 'اتصال برقرار است · پزشک ' + fa(t.doctor) + ' · ' + fa(t.count) + ' زمان خالی در ' + fa(t.days) + ' روز · اولین‌ها: ' + t.times.join('، ') : 'اتصال برقرار است ولی زمان خالی نیست') + ' (' + fa(t.ms) + ' میلی‌ثانیه)' : t.error) : '',
+      testText: t ? (t.ok ? (t.count ? 'اتصال برقرار است · پزشک ' + fa(t.doctor) + ' · ' + fa(t.count) + ' زمان خالی در ' + fa(t.days) + ' روز · اولین‌ها: ' + t.times.join('، ') : 'اتصال برقرار است ولی زمان خالی نیست') + ' (' + fa(t.ms) + ' میلی‌ثانیه)' + (t.using ? ' · d=' + t.using.doctorId + ' o=' + t.using.placeId + ' s=' + t.using.kind : '') : t.error) : '',
       goIvr: () => this.setState({ page: 'vivr' }),
       hasRecent: !!(d && d.recent.length), noRecent: !(d && d.recent.length),
       recent: (d ? d.recent : []).map(r => {
@@ -1057,6 +1080,26 @@ class LiveApp extends React.Component {
         return { ...r, when: r.date + ' · ' + r.time, who: r.caller || r.mobile || '—', kindText: KIND[r.kind] || r.kind,
           resText: x[0], resBg: x[1], resFg: x[2], detail: [r.slot, r.code ? 'کد ' + r.code : '', r.survey ? 'نظرسنجی ' + fa(r.survey) + ' از ۵' : ''].filter(Boolean).join(' · ') || (r.error || '—') };
       }),
+      graphEl: (
+        <BookingDoctorGraph
+          value={{ sections: f.sections || [], offices: f.offices || [], physicians: f.physicians || [], doctors: f.doctors || [], bookingIvrs: f.bookingIvrs || [], rootIvrId: f.rootIvrId || '' }}
+          onChange={g => setF(g)}
+          onTest={async ({ scope, id }) => {
+            await persist();
+            const body =
+              scope === 'doctor' ? { doctorLocalId: id }
+                : scope === 'section' ? { sectionLocalId: id }
+                  : scope === 'office' ? { officeLocalId: id }
+                    : {};
+            const r = await api('/booking/test', body, 'POST');
+            this.setState({ bkgTest: r });
+            this.toast(r.ok
+              ? ('تست OK' + (r.name ? ' · ' + r.name : '') + (r.using ? ' · d=' + r.using.doctorId + ' o=' + r.using.placeId + ' s=' + r.using.kind : ''))
+              : ('تست ناموفق: ' + (r.error || '')));
+            return r;
+          }}
+        />
+      ),
     } };
   }
 
@@ -4397,9 +4440,17 @@ export default class App extends LiveApp {
  componentDidMount(){this.init();}
  componentWillUnmount(){this.teardown();}
  play(id){this.playCall(id);}
+ bookDestRows(s){
+  // Prefer persisted settings (what AGI/IVR will use). [] is truthy — never let an empty form array hide saved destinations.
+  const fromData = s.bkgData && s.bkgData.settings && s.bkgData.settings.doctors;
+  const fromForm = s.bkgForm && s.bkgForm.doctors;
+  if (Array.isArray(fromData) && fromData.length) return fromData;
+  if (Array.isArray(fromForm) && fromForm.length) return fromForm;
+  return Array.isArray(fromData) ? fromData : (Array.isArray(fromForm) ? fromForm : []);
+ }
  mkDests(s){
-  // book/booktrack must be listed so IVR keys with dest=book show the real label (not «—»)
-  // and can be changed; missing them left key 2 stuck on نوبت‌دهی مرکزی while the panel looked empty.
+  // Labels for any dest id (including book:<named>). Flat IVR lists exclude named books — see IvrDestPicker.
+  const bookDests = this.bookDestRows(s);
   return [
     ...s.vqs.map(q=>({id:'q:'+q.id,label:'صف '+q.name+' ('+q.num+')'})),
     ...s.rgroups.map(g=>({id:'rg:'+g.id,label:'گروه زنگ '+g.name+' ('+g.num+')'})),
@@ -4407,13 +4458,18 @@ export default class App extends LiveApp {
     ...s.tconds.map(t=>({id:'tc:'+t.id,label:'شرط زمانی: '+t.name})),
     ...s.exts.map(e=>({id:'e:'+e.n,label:'داخلی '+e.n+' – '+e.name})),
     ...s.snds.map(x=>({id:'ann:'+x.id,label:'پخش پیام «'+x.name+'» و قطع'})),
-    {id:'book',label:'نوبت‌دهی تلفنی (ثبت نوبت)'},
+    ...bookDests.map(d=>({id:'book:'+d.id,label:'اتصال به نوبت‌دهی: '+(d.name||d.id)})),
+    {id:'book',label:'نوبت‌دهی تلفنی (شناسه‌های پیش‌فرض)'},
     {id:'booktrack',label:'پیگیری نوبت'},
     {id:'vm',label:'صندوق پیام صوتی'},
     {id:'busy',label:'بوق اشغال'},
     {id:'hang',label:'قطع تماس'},
   ];
 }
+ /** Flat destination list for ordinary selects — no named book:<id> (those go in the booking step). */
+ mkGeneralDests(s){
+  return this.mkDests(s).filter(d => d.id !== 'book' && !String(d.id).startsWith('book:'));
+ }
  toggleBl(num){const has=this.state.blist.some(b=>b.num===num);this.setState(st=>({blist:has?st.blist.filter(b=>b.num!==num):[{num,reason:'other',note:'افزوده‌شده از پرونده بیمار',date:TODAY,by:ME.name,hits:0,today:0,last:'—'},...st.blist]}));this.toast(has?'شماره از لیست سیاه حذف شد':'شماره به لیست سیاه اضافه شد');}
  tcState(s,t){const g=s.tgroups.find(x=>x.id===t.group);const d=new Date();const wd=jWeekday(d);const hm=pad(d.getHours())+':'+pad(d.getMinutes());const hol=t.useHol&&s.holidays.some(x=>x.date===TODAY);let inR=!!g&&g.ranges.some(r=>r.days.includes(wd)&&hm>=r.from&&hm<r.to);if(hol)inR=false;if(t.ovr==='open')inR=true;if(t.ovr==='closed')inR=false;return {inR,hol};}
  voip2(s){
@@ -4572,14 +4628,43 @@ export default class App extends LiveApp {
     chips:s.exts.map(e=>{const on=q.members.includes(e.n);return {n:e.n,name:e.name,bg:on?'#2E2F31':'#fff',fg:on?'#fff':'#55585c',bd:on?'#2E2F31':'#e1e3dc',dot:(EXST[e.st]||EXST.offline).dot,toggle:()=>u('members',on?q.members.filter(x=>x!==e.n):[...q.members,e.n])}}),
     del:()=>upd('vqs',l=>l.filter(x=>x.id!==q.id))}})};
   const dests=this.mkDests(s);
-  const dl=id=>(dests.find(d=>d.id===id)||{label:'—'}).label;
+  const generalDests=this.mkGeneralDests(s);
+  const bookRows=this.bookDestRows(s);
+  const dl=id=>{
+    if(id==='book')return 'اتصال به نوبت‌دهی (شناسه‌های پیش‌فرض)';
+    if(id&&String(id).startsWith('book:')){
+      const bid=String(id).slice(5);
+      const hit=bookRows.find(d=>d.id===bid);
+      return hit?'اتصال به نوبت‌دهی: '+(hit.name||bid):'اتصال به نوبت‌دهی';
+    }
+    return (dests.find(d=>d.id===id)||{label:'—'}).label;
+  };
   const iv=s.ivrs.find(i=>i.id===s.selIvr)||s.ivrs[0];
   const ui=(k,v)=>upd('ivrs',l=>l.map(x=>x.id===iv.id?{...x,[k]:v}:x));const KEYS='1234567890*#'.split('');
+  // Flat selects (timeout / invalid key): no named book:<id> clutter — only «اتصال به نوبت‌دهی» as book
+  const ivrFlatDests=[{id:'book',label:'اتصال به نوبت‌دهی'},...generalDests];
   const vi={list:s.ivrs.map(i=>({...i,optCount:i.opts.length,select:()=>set({selIvr:i.id}),bg:iv&&i.id===iv.id?'#f3f8ea':'#fff',bd:iv&&i.id===iv.id?'#8DC63F':'#e7e8e3'})),
    add:()=>{const id='i'+Date.now();upd('ivrs',l=>[...l,{id,name:'منوی جدید',did:'—',greet:'s5',after:'s4',hours:'شنبه تا پنجشنبه · 09:00 تا 20:00',timeout:6,opts:[{k:'1',label:'پذیرش',dest:'q:q1'}]}]);set({selIvr:id});},
-   has:!!iv,sel:iv?{rep:1,tdest:'vm',idest:'vm',...iv}:{},dests,sounds:sndOpts,
+   has:!!iv,sel:iv?{rep:1,tdest:'vm',idest:'vm',...iv}:{},dests:ivrFlatDests,sounds:sndOpts,
    setName:e=>ui('name',e.target.value),setDid:e=>ui('did',e.target.value),setGreet:e=>ui('greet',e.target.value),setAfter:e=>ui('after',e.target.value),setHours:e=>ui('hours',e.target.value),setTo:e=>ui('timeout',Math.max(1,+e.target.value||1)),setRep:e=>ui('rep',Math.max(0,+e.target.value||0)),setTdest:e=>ui('tdest',e.target.value),setIdest:e=>ui('idest',e.target.value),setDdial:e=>ui('ddial',e.target.value==='1'),ddialV:iv&&iv.ddial?'1':'0',
-   opts:iv?iv.opts.map((o,idx)=>({...o,destLabel:dl(o.dest),setLabel:e=>ui('opts',iv.opts.map((x,j)=>j===idx?{...x,label:e.target.value}:x)),setDest:e=>ui('opts',iv.opts.map((x,j)=>j===idx?{...x,dest:e.target.value}:x)),del:()=>ui('opts',iv.opts.filter((x,j)=>j!==idx))})):[],
+   opts:iv?iv.opts.map((o,idx)=>{
+     const setDestVal=v=>ui('opts',iv.opts.map((x,j)=>j===idx?{...x,dest:v}:x));
+     return {
+       ...o,
+       destLabel:dl(o.dest),
+       setLabel:e=>ui('opts',iv.opts.map((x,j)=>j===idx?{...x,label:e.target.value}:x)),
+       setDest:e=>setDestVal(e.target.value),
+       destEl:(
+         <IvrDestPicker
+           value={o.dest}
+           generalDests={generalDests}
+           bookDests={bookRows}
+           onChange={setDestVal}
+         />
+       ),
+       del:()=>ui('opts',iv.opts.filter((x,j)=>j!==idx)),
+     };
+   }):[],
    addOpt:()=>{const k=KEYS.find(k=>!iv.opts.some(o=>o.k===k));if(k)ui('opts',[...iv.opts,{k,label:'گزینه جدید',dest:'hang'}]);},
    greetName:iv?(s.snds.find(x=>x.id===iv.greet)||{name:'—'}).name:'',canDel:s.ivrs.length>1,del:()=>{upd('ivrs',l=>l.filter(x=>x.id!==iv.id));set({selIvr:null});}};
   const usedIn=x=>[...s.ivrs.filter(i=>i.greet===x.id||i.after===x.id).map(i=>'IVR '+i.name),...s.vqs.filter(q=>q.moh===x.id).map(q=>'صف '+q.name)];
@@ -4599,7 +4684,7 @@ export default class App extends LiveApp {
   // Mega-menu nav (AppView dropdowns): voipMenu / repMenu / aiMenu must be set for تنظیمات، گزارش‌ها، هوش مصنوعی to open.
   const nv=(p,count)=>({go:()=>{this.setState({page:p,voipOpen:false,repOpen:false,aiOpen:false});window.scrollTo(0,0);},mfg:s.page===p?'#0E7C7B':'#7A889C',mbg:s.page===p?'#E3F2F1':'transparent',tbg:s.page===p?'#E3F2F1':'#fff',tbd:s.page===p?'#0E7C7B':'#E3E8EF',hasCount:!!count,bg:s.page===p?'#F3F5F8':'transparent',fg:s.page===p?'#0B2545':'#C9D3E3',count,cbg:s.page===p?'#0B2545':'rgba(255,255,255,.14)',cfg:s.page===p?'#FFFFFF':'#E6ECF5',ul:s.page===p?'#0E7C7B':'transparent',sfg:s.page===p?'#0B2545':'#5B6B82',sbg:s.page===p?'#E3F2F1':'transparent'});
   const nav={calls:nv('calls',C.length),inbound:nv('inbound',C.filter(c=>c.dir==='in').length),voice:nv('voice',vms.filter(c=>fol(c)==='new').length),reports:nv('reports',''),survey:nv('survey',C.filter(c=>c.survey).length),ai:nv('ai',AI.length),vext:nv('vext',s.exts.length),vtrunk:nv('vtrunk',s.trunks.length),vqueue:nv('vqueue',s.vqs.length),vivr:nv('vivr',s.ivrs.length),vsound:nv('vsound',s.snds.length),vroute:nv('vroute',s.routes.length),vout:nv('vout',(s.oroutes||[]).length),vapi:nv('vapi',''),settings:nv('settings',''),users:nv('users',''),usage:nv('usage',''),sys:nv('sys',''),live:nv('live',(s.liveCalls||[]).length),days:nv('days',''),creports:nv('creports',''),bookings:nv('bookings',(s.bcData&&s.bcData.total&&s.bcData.total.todo)||''),breport:nv('breport',''),opconn:nv('opconn',''),bsurvey:nv('bsurvey',''),aiops:nv('aiops',''),vvm:nv('vvm',''),vsms:nv('vsms',''),refs:nv('refs',(s.refCount&&s.refCount.open)||''),aiconv:nv('aiconv',C.filter(c=>c.queue==='دستیار هوشمند').length),vbackup:nv('vbackup',(s.bk&&s.bk.items.filter(b=>b.status==='done').length)||''),vtime:nv('vtime',s.tconds.length),vring:nv('vring',s.rgroups.length),vfollow:nv('vfollow',Object.values(s.fmes||{}).filter(f=>f.on).length),vblack:nv('vblack',s.blist.length),vai:nv('vai',''),vagent:nv('vagent',''),vbook:nv('vbook',''),vcrm:nv('vcrm',''),vsurvey:nv('vsurvey',''),tenants:nv('tenants',''),billing:nv('billing',''),account:nv('account',''),unreached:nv('unreached','')};
-  const isV=['vext','vtrunk','vqueue','vivr','vsound','vroute','vout','vtime','vring','vfollow','vblack','vbackup'].includes(s.page);
+  const isV=['vext','vtrunk','vqueue','vivr','vbook','vsound','vroute','vout','vtime','vring','vfollow','vblack','vbackup'].includes(s.page);
   nav.isVoip=isV;nav.voipMenu=!!s.voipOpen;nav.toggleVoip=()=>this.setState({voipOpen:!s.voipOpen,repOpen:false,aiOpen:false});nav.closeVoip=()=>this.setState({voipOpen:false});
   nav.voipTabBg=isV||['sys','settings','vapi','vai','vsurvey','vcrm','vagent','vbook','users','usage','vvm','vsms','tenants','billing','account'].includes(s.page)?'#F3F5F8':(s.voipOpen?'rgba(255,255,255,.12)':'transparent');
   nav.voipTabFg=nav.voipTabBg==='#F3F5F8'?'#0B2545':'#C9D3E3';nav.voipChev=s.voipOpen?'rotate(180deg)':'none';
