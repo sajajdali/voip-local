@@ -415,6 +415,89 @@ export function cleanBookingGraph(b: any, cur?: BookingSettings): Pick<BookingSe
   return { sections, offices, physicians, doctors, bookingIvrs, rootIvrId };
 }
 
+/** Remote catalog kind for bulk import from the configured booking baseUrl. */
+export type RemoteCatalogKind = 'sections' | 'offices' | 'physicians';
+
+export interface RemoteCatalogItem {
+  apiId: string;
+  label: string;
+}
+
+const REMOTE_CATALOG_PATH: Record<RemoteCatalogKind, string> = {
+  sections: 'list_sections',
+  offices: 'list_places',
+  physicians: 'list_doctors',
+};
+
+const REMOTE_CATALOG_PREFIX: Record<RemoteCatalogKind, string> = {
+  sections: 'sec_',
+  offices: 'off_',
+  physicians: 'phy_',
+};
+
+/** Normalize appointment-software catalog JSON into { apiId, label } rows. */
+export function parseRemoteCatalogItems(body: any, kind: RemoteCatalogKind): RemoteCatalogItem[] {
+  const bags: any[] = [];
+  if (Array.isArray(body)) bags.push(body);
+  else if (body && typeof body === 'object') {
+    const keys =
+      kind === 'sections' ? ['sections', 'kinds', 'services', 'parts', 'items', 'data']
+      : kind === 'offices' ? ['places', 'offices', 'items', 'data']
+      : ['doctors', 'physicians', 'items', 'data'];
+    for (const k of keys) {
+      const v = (body as any)[k];
+      if (Array.isArray(v)) bags.push(v);
+    }
+    // moshavere-style offices+parts nested under data array of places
+    if (kind === 'sections' && Array.isArray(body.data)) {
+      for (const place of body.data) {
+        if (Array.isArray(place?.appointmentParts)) bags.push(place.appointmentParts);
+      }
+    }
+  }
+  const out: RemoteCatalogItem[] = [];
+  const seen = new Set<string>();
+  for (const list of bags) {
+    for (const r of list) {
+      if (r == null || typeof r !== 'object') continue;
+      const apiId = word(
+        r.apiId ?? r.api_code ?? r.apiCode ?? r.kind ?? r.id ?? r.appointmentPartId ?? r.appointmentOfficeId ?? r.doctor_id ?? r.place_id,
+      );
+      if (!apiId || seen.has(apiId)) continue;
+      const label = faLabel(r.label ?? r.name ?? r.title ?? r.appointmentPartName ?? r.appointmentOfficeName) || apiId;
+      seen.add(apiId);
+      out.push({ apiId, label });
+    }
+  }
+  return out.slice(0, 500);
+}
+
+/**
+ * Insert selected remote rows into a local catalog, skipping apiId duplicates.
+ * Caps at 100 (same as cleanLabeledCatalog / cleanPhysicians).
+ */
+export function mergeCatalogImport(
+  existing: { id: string; label: string; apiId: string }[],
+  selected: RemoteCatalogItem[],
+  kind: RemoteCatalogKind,
+): { next: { id: string; label: string; apiId: string }[]; added: number; skipped: number } {
+  const prefix = REMOTE_CATALOG_PREFIX[kind];
+  const used = new Set((existing || []).map((x) => word(x.apiId)).filter(Boolean));
+  const next = [...(existing || [])];
+  let added = 0;
+  let skipped = 0;
+  for (const item of selected || []) {
+    const apiId = word(item?.apiId);
+    if (!apiId) { skipped += 1; continue; }
+    if (used.has(apiId)) { skipped += 1; continue; }
+    if (next.length >= 100) { skipped += 1; continue; }
+    used.add(apiId);
+    next.push({ id: nid('', prefix), label: faLabel(item?.label) || apiId, apiId });
+    added += 1;
+  }
+  return { next, added, skipped };
+}
+
 /**
  * Tree layout for the connection view (IVR → key → child).
  * Levels grow leftward in RTL (root high-x); siblings spaced vertically — no shared-column crossings.
@@ -622,6 +705,7 @@ export interface BookingApiLike {
   cancel(code: string, id: string): Promise<Answer>;
   approve(code: string, id: string): Promise<Answer>;
   sendMataLink(mobile: string): Promise<Answer>;
+  listCatalog?(kind: RemoteCatalogKind): Promise<RemoteCatalogItem[]>;
 }
 
 export class BookingApi implements BookingApiLike {
@@ -652,6 +736,13 @@ export class BookingApi implements BookingApiLike {
   }
 
   async freeTimes() { return parseDays(await this.req('GET', 'list_days', { doctor_id: this.s.doctorId, kind: this.s.kind })); }
+
+  /** Full بخش / مطب / پزشک list from the configured (localized) booking baseUrl. */
+  async listCatalog(kind: RemoteCatalogKind): Promise<RemoteCatalogItem[]> {
+    const path = REMOTE_CATALOG_PATH[kind];
+    if (!path) throw new BookingApiError('نوع کاتالوگ نامعتبر است');
+    return parseRemoteCatalogItems(await this.req('GET', path, {}), kind);
+  }
 
   async store(mobile: string, doctorId: string, ts: number, nationalCode: string) {
     return this.answer(await this.req('POST', 'appointment/store', { user_mobile: mobile, place_id: this.s.placeId, doctor_id: doctorId, visit_date: String(ts), national_code: nationalCode }));
@@ -1297,6 +1388,48 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
   }
 
   soundsReady() { return fs.existsSync(path.join(BOOKING_SOUNDS, MSG.treated + '.wav')); }
+
+  /**
+   * Fetch full بخش / مطب / پزشک list from the tenant's configured booking baseUrl
+   * (always localized — SelakTeb/Mata/Mac rewrite to on-Neuron stub).
+   */
+  async remoteCatalog(kind: RemoteCatalogKind, tenantId?: string | null) {
+    if (!['sections', 'offices', 'physicians'].includes(kind)) {
+      throw new BadRequestException('نوع کاتالوگ نامعتبر است');
+    }
+    const s = await this.settings(tenantId);
+    const t0 = Date.now();
+    try {
+      const items = await new BookingApi(s).listCatalog(kind);
+      const local =
+        kind === 'sections' ? (s.sections || [])
+        : kind === 'offices' ? (s.offices || [])
+        : (s.physicians || []);
+      const have = new Set(local.map((x) => word(x.apiId)).filter(Boolean));
+      return {
+        ok: true,
+        kind,
+        ms: Date.now() - t0,
+        baseUrl: s.baseUrl,
+        count: items.length,
+        items: items.map((it) => ({
+          apiId: it.apiId,
+          label: it.label,
+          exists: have.has(it.apiId),
+        })),
+      };
+    } catch (e) {
+      return {
+        ok: false,
+        kind,
+        ms: Date.now() - t0,
+        baseUrl: s.baseUrl,
+        count: 0,
+        items: [] as { apiId: string; label: string; exists: boolean }[],
+        error: (e as Error).message,
+      };
+    }
+  }
 }
 
 @Perm('vbook')
@@ -1342,6 +1475,14 @@ export class BookingController {
       sectionLocalId: b?.sectionLocalId ? String(b.sectionLocalId) : undefined,
       officeLocalId: b?.officeLocalId ? String(b.officeLocalId) : undefined,
     });
+  }
+
+  /** Bulk-import preview: full list from local booking software connection (configured baseUrl only). */
+  @Perm('vbook', 'edit')
+  @Get('catalog/remote/:kind')
+  remoteCatalog(@Param('kind') kind: string, @CurrentUser() me: Me) {
+    const k = String(kind || '') as RemoteCatalogKind;
+    return this.booking.remoteCatalog(k, me.tenantId);
   }
 
   /** Called by the booking system (token in X-Booking-Token); queues the reminder / cancellation call. */

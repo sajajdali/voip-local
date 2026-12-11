@@ -5,10 +5,13 @@ import { describe, it } from 'node:test';
 import {
   Answer, BOOKING_DEFAULTS, BookingApiError, BookingApiLike, BookingSettings, FlowCtx, FlowState, FreeTimes, MSG, Tracked,
   applyDoctorIds, bookingGraphLayout, bookingTripleStatus, cleanBookingGraph, doctorApiIds,
-  listBookingTriples, catalogItemComplete,
+  listBookingTriples, catalogItemComplete, mergeCatalogImport, parseRemoteCatalogItems,
   normalizeMobile, numberFa, parseDays, reminderCallFile, runBooking, runCancelNotice, runReminder, runTracking, sayCode, sayDate, sayMobile, stagesReached, stoppedAt, validNationalCode,
 } from '../booking';
-import { LOCAL_VOIP_BASE, localListDaysPayload, localizeBookingBaseUrl } from '../booking-local-voip';
+import {
+  LOCAL_VOIP_BASE, localCatalogDoctorsPayload, localCatalogPlacesPayload, localCatalogSectionsPayload,
+  localListDaysPayload, localizeBookingBaseUrl,
+} from '../booking-local-voip';
 import { AgiChan, AgiHangup, startFastAgi } from '../fastagi';
 import { destTarget, generate } from '../asterisk/generator';
 
@@ -637,5 +640,51 @@ describe('per-tenant doctor / IVR graph', () => {
     assert.equal(c.s.askNationalCode, false);
     assert.ok(c.st.steps.some(x => x.s === 'codeMeli' && x.v === 'skipped'));
     assert.deepEqual(calls.store[0], ['09121234567', '6', T[0][0], '']);
+  });
+});
+
+describe('bulk catalog import from local booking software', () => {
+  it('parses stub list_sections / list_places / list_doctors payloads', () => {
+    const secs = parseRemoteCatalogItems(localCatalogSectionsPayload(), 'sections');
+    assert.ok(secs.length >= 5);
+    assert.ok(secs.some((x) => x.apiId === '1' && x.label.includes('جراحی')));
+    const places = parseRemoteCatalogItems(localCatalogPlacesPayload(), 'offices');
+    assert.ok(places.some((x) => x.apiId === '1' && x.label.includes('مطب')));
+    const docs = parseRemoteCatalogItems(localCatalogDoctorsPayload(), 'physicians');
+    assert.equal(docs.length, 100);
+    assert.ok(docs.some((x) => x.apiId === '6' && x.label.includes('زمانی')));
+  });
+
+  it('parses alternate api_code / title shapes', () => {
+    const secs = parseRemoteCatalogItems({
+      services: [{ id: 9, title: 'لیزر', api_code: '44' }],
+    }, 'sections');
+    assert.deepEqual(secs, [{ apiId: '44', label: 'لیزر' }]);
+  });
+
+  it('merges imports and skips duplicate apiIds', () => {
+    const existing = [{ id: 'phy1', label: 'دکتر زمانی', apiId: '6' }];
+    const remote = parseRemoteCatalogItems(localCatalogDoctorsPayload(), 'physicians');
+    const { next, added, skipped } = mergeCatalogImport(existing, remote, 'physicians');
+    assert.equal(added, 99);
+    assert.ok(skipped >= 1);
+    assert.equal(next.length, 100);
+    assert.equal(next.filter((x) => x.apiId === '6').length, 1);
+    assert.ok(next.every((x) => catalogItemComplete(x)));
+  });
+
+  it('keeps catalog under the 100-item cap when importing more', () => {
+    const existing = Array.from({ length: 98 }, (_, i) => ({
+      id: 'phy_' + i, label: 'پزشک ' + i, apiId: String(200 + i),
+    }));
+    const selected = [
+      { apiId: '6', label: 'دکتر زمانی' },
+      { apiId: '7', label: 'دکتر هفت' },
+      { apiId: '8', label: 'دکتر هشت' },
+    ];
+    const { next, added, skipped } = mergeCatalogImport(existing, selected, 'physicians');
+    assert.equal(next.length, 100);
+    assert.equal(added, 2);
+    assert.equal(skipped, 1);
   });
 });

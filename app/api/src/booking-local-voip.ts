@@ -9,6 +9,51 @@ import { PrismaService } from './prisma.service';
 
 export const LOCAL_VOIP_BASE = 'http://127.0.0.1:3000/api/v1/voip';
 
+/** Demo بخش list for bulk-import UI (kind / api_code). */
+export function localCatalogSectionsPayload() {
+  return {
+    sections: [
+      { id: 1, name: 'جراحی', api_code: '1' },
+      { id: 2, name: 'جوانسازی', api_code: '12' },
+      { id: 3, name: 'مزوتراپی', api_code: '3' },
+      { id: 4, name: 'لیزر', api_code: '4' },
+      { id: 5, name: 'مشاوره', api_code: '5' },
+      { id: 6, name: 'پوست و مو', api_code: '6' },
+      { id: 7, name: 'ارتوگناتیک', api_code: '7' },
+      { id: 8, name: 'بافت‌برداری', api_code: '8' },
+    ],
+  };
+}
+
+/** Demo مطب list for bulk-import UI (place_id). */
+export function localCatalogPlacesPayload() {
+  return {
+    places: [
+      { id: 1, name: 'مطب اصلی' },
+      { id: 2, name: 'مطب سعادت‌آباد' },
+      { id: 3, name: 'مطب ونک' },
+      { id: 4, name: 'کلینیک مرکزی' },
+      { id: 5, name: 'شعبه شرق' },
+    ],
+  };
+}
+
+/** Demo پزشک list (~100) so the import modal stays usable at scale. */
+export function localCatalogDoctorsPayload() {
+  const named: { id: number; name: string }[] = [
+    { id: 2, name: 'دکتر علیرضا کاویانی' },
+    { id: 3, name: 'دکتر الناز میری' },
+    { id: 4, name: 'دکتر نمونه (پیش‌فرض)' },
+    { id: 6, name: 'دکتر زمانی' },
+  ];
+  const byId = new Map(named.map((d) => [d.id, d]));
+  const doctors: { id: number; name: string }[] = [];
+  for (let id = 1; id <= 100; id++) {
+    doctors.push(byId.get(id) || { id, name: `پزشک شماره ${id}` });
+  }
+  return { doctors };
+}
+
 /** Slot timestamps (unix sec) for the next few local afternoons — enough for parseDays + UI smoke. */
 export function localListDaysPayload(doctorId: string, kind: string) {
   const doc = String(doctorId || '4').replace(/[^\d]/g, '') || '4';
@@ -94,6 +139,27 @@ export class LocalVoipController {
   ) {
     await this.gate(authorization);
     return localListDaysPayload(doctorId, kind);
+  }
+
+  /** Catalog for voip-local bulk import (بخش → kind). */
+  @Get('list_sections')
+  async listSections(@Headers('authorization') authorization: string | undefined) {
+    await this.gate(authorization);
+    return localCatalogSectionsPayload();
+  }
+
+  /** Catalog for voip-local bulk import (مطب → place_id). */
+  @Get('list_places')
+  async listPlaces(@Headers('authorization') authorization: string | undefined) {
+    await this.gate(authorization);
+    return localCatalogPlacesPayload();
+  }
+
+  /** Catalog for voip-local bulk import (پزشک → doctor_id). */
+  @Get('list_doctors')
+  async listDoctors(@Headers('authorization') authorization: string | undefined) {
+    await this.gate(authorization);
+    return localCatalogDoctorsPayload();
   }
 
   @Post('appointment/store')
