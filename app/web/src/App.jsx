@@ -55,6 +55,8 @@ class LiveApp extends React.Component {
     OPS = b.operators;
     this.tenantInfo = b.tenant || null;
     this.applyBoot(b);
+    // Named booking destinations (book:<id>) are needed on IVR pages too — load once at boot.
+    if (CAN('vbook')) this.loadBooking();
     this.audio = new Audio();
     this.audio.preload = 'auto';
     this.audio.onended = () => this.setState({ paused: true });
@@ -163,6 +165,8 @@ class LiveApp extends React.Component {
     if (s.page === 'vai' && prev.page !== 'vai') this.loadAi();
     if (s.page === 'vcrm' && prev.page !== 'vcrm') this.loadCrm();
     if (s.page === 'vbook' && prev.page !== 'vbook') this.loadBooking();
+    // IVR destination picker needs named booking destinations even if user never opened نوبت‌دهی this session.
+    if (s.page === 'vivr' && prev.page !== 'vivr' && CAN('vbook') && !s.bkgLoaded) this.loadBooking();
     if (s.page === 'bookings' && (prev.page !== 'bookings' || prev.bcRange !== s.bcRange || prev.bcFrom !== s.bcFrom || prev.bcTo !== s.bcTo)) this.loadBookingCalls();
     if (s.page === 'breport' && (prev.page !== 'breport' || prev.brRange !== s.brRange || prev.brFrom !== s.brFrom || prev.brTo !== s.brTo)) this.loadBookingReport();
     if (s.page === 'bsurvey' && (prev.page !== 'bsurvey' || prev.bsRange !== s.bsRange)) this.loadBookingSurveys();
@@ -989,10 +993,16 @@ class LiveApp extends React.Component {
   }
 
   // ---- «نوبت‌دهی تلفنی»: Dr. Amiri's booking line (FastAGI, the old Issabel IVR's scenario and recordings)
-  async loadBooking() {
+  /** @param {boolean} [force] when true, replace the form from the server (used after save). */
+  async loadBooking(force) {
     try {
       const d = await api('/booking');
-      this.setState(st => ({ bkgData: d, bkgForm: st.bkgForm && st.page === 'vbook' && st.bkgLoaded ? st.bkgForm : { ...d.settings, pass: '' }, bkgLoaded: true }));
+      this.setState(st => ({
+        bkgData: d,
+        // Keep in-progress edits on the vbook page unless caller forces a server refresh.
+        bkgForm: !force && st.bkgForm && st.page === 'vbook' && st.bkgLoaded ? st.bkgForm : { ...d.settings, pass: '' },
+        bkgLoaded: true,
+      }));
     } catch (e) { this.toast('بارگذاری تنظیمات نوبت‌دهی ناموفق بود: ' + e.message); }
   }
 
@@ -1000,13 +1010,23 @@ class LiveApp extends React.Component {
   bookingVals(s) {
     const d = s.bkgData, st = d ? d.status : null;
     const f = s.bkgForm || { enabled: false, code: '*643', trackCode: '*644', baseUrl: '', user: '', pass: '', apiTimeout: 12, doctorId: '4', placeId: '1', kind: '1', askTreated: false, askNationalCode: true, allowCancel: true, survey: true, surveyMaxSec: 30, digitTimeout: 6, retries: 3, backDest: '', fallback: '', reminders: false, remindRetries: 2, remindRetryMin: 60, remindRing: 60, sections: [], offices: [], physicians: [], doctors: [], bookingIvrs: [], rootIvrId: '' };
-    const setF = o => this.setState({ bkgForm: { ...f, ...o } });
+    // Functional updates — a stale `f` closure was wiping doctors/sections on rapid edits then saving empty catalogs.
+    const setF = (o) => this.setState((prev) => {
+      const cur = prev.bkgForm || f;
+      const patch = typeof o === 'function' ? o(cur) : o;
+      return { bkgForm: { ...cur, ...patch } };
+    });
     const NUM = ['apiTimeout', 'surveyMaxSec', 'digitTimeout', 'retries', 'remindRetries', 'remindRetryMin', 'remindRing'];
     const fa = n => (+n || 0).toLocaleString('fa-IR');
     const tg = on => ({ bg: on ? '#0E7C7B' : '#C9D3E3', j: on ? 'flex-end' : 'flex-start' });
     const persist = async extra => {
-      const r = await api('/booking', { ...f, ...(extra || {}) }, 'PUT');
-      this.setState(x => ({ bkgData: { ...(x.bkgData || { status: {}, recent: [] }), settings: r }, bkgForm: { ...f, ...r, pass: '' } }));
+      // Always read the latest form from state (not the render-time `f` snapshot).
+      const body = { ...(this.state.bkgForm || f), ...(extra || {}) };
+      const r = await api('/booking', body, 'PUT');
+      this.setState(x => ({
+        bkgData: { ...(x.bkgData || { status: {}, recent: [] }), settings: r },
+        bkgForm: { ...(x.bkgForm || f), ...r, pass: '' },
+      }));
       return r;
     };
     const KIND = { book: 'ثبت نوبت', mata: 'لینک ماتا', follow: 'پیگیری', remind: 'تماس یادآوری', cancelnotice: 'اطلاع لغو', none: '—' };
@@ -1021,12 +1041,12 @@ class LiveApp extends React.Component {
     const dests = this.mkDests(s).filter(x => x.id !== 'book' && x.id !== 'booktrack' && x.id !== 'hang');
     const host = typeof window !== 'undefined' ? window.location.origin : '';
     return { bk2: {
-      f, onT: tg(f.enabled), onLabel: f.enabled ? 'فعال' : 'غیرفعال', tog: () => setF({ enabled: !f.enabled }),
+      f, onT: tg(f.enabled), onLabel: f.enabled ? 'فعال' : 'غیرفعال', tog: () => setF((cur) => ({ enabled: !cur.enabled })),
       set: Object.fromEntries(Object.keys(f).map(k => [k, e => setF({ [k]: NUM.includes(k) ? (parseInt(e.target.value, 10) || 0) : e.target.value })])),
-      nationalT: tg(f.askNationalCode !== false), togNational: () => setF({ askNationalCode: f.askNationalCode === false }),
-      cancelT: tg(f.allowCancel !== false), togCancel: () => setF({ allowCancel: f.allowCancel === false }),
-      surveyT: tg(f.survey !== false), togSurvey: () => setF({ survey: f.survey === false }),
-      remindT: tg(!!f.reminders), togRemind: () => setF({ reminders: !f.reminders }), remindOn: !!f.reminders,
+      nationalT: tg(f.askNationalCode !== false), togNational: () => setF((cur) => ({ askNationalCode: cur.askNationalCode === false })),
+      cancelT: tg(f.allowCancel !== false), togCancel: () => setF((cur) => ({ allowCancel: cur.allowCancel === false })),
+      surveyT: tg(f.survey !== false), togSurvey: () => setF((cur) => ({ survey: cur.survey === false })),
+      remindT: tg(!!f.reminders), togRemind: () => setF((cur) => ({ reminders: !cur.reminders })), remindOn: !!f.reminders,
       passPh: d && d.settings.hasPass ? 'ذخیره‌شده (برای تغییر، رمز جدید را وارد کنید)' : 'رمز API',
       backDests: [{ id: '', label: 'قطع تماس' }, ...dests], dests: [{ id: '', label: 'قطع تماس (بعد از «آرزوی سلامتی»)' }, ...dests],
       remindUrl: host + ((d && d.remindUrl) || '/api/booking/remind'),
@@ -1042,7 +1062,7 @@ class LiveApp extends React.Component {
       ],
       warn: !!(d && d.settings.enabled && st && !(st.listening && st.sounds)),
       save: async () => {
-        try { const r = await persist(); this.toast(r.enabled ? 'ذخیره شد؛ نوبت‌دهی فعال است (کد تست ' + (r.code || '—') + '، پیگیری ' + (r.trackCode || '—') + ')' : 'ذخیره شد (نوبت‌دهی خاموش است)'); setTimeout(() => this.loadBooking(), 1500); }
+        try { const r = await persist(); this.toast(r.enabled ? 'ذخیره شد؛ نوبت‌دهی فعال است (کد تست ' + (r.code || '—') + '، پیگیری ' + (r.trackCode || '—') + ')' : 'ذخیره شد (نوبت‌دهی خاموش است)'); setTimeout(() => this.loadBooking(true), 1500); }
         catch (e) { this.toast('ذخیره ناموفق بود: ' + e.message); }
       },
       testBusy: !!s.bkgBusy, testLabel: s.bkgBusy ? 'در حال استعلام…' : 'ذخیره و تست اتصال',
@@ -4421,7 +4441,12 @@ export default class App extends LiveApp {
  componentWillUnmount(){this.teardown();}
  play(id){this.playCall(id);}
  bookDestRows(s){
-  return (s.bkgForm && s.bkgForm.doctors) || (s.bkgData && s.bkgData.settings && s.bkgData.settings.doctors) || [];
+  // Prefer persisted settings (what AGI/IVR will use). [] is truthy — never let an empty form array hide saved destinations.
+  const fromData = s.bkgData && s.bkgData.settings && s.bkgData.settings.doctors;
+  const fromForm = s.bkgForm && s.bkgForm.doctors;
+  if (Array.isArray(fromData) && fromData.length) return fromData;
+  if (Array.isArray(fromForm) && fromForm.length) return fromForm;
+  return Array.isArray(fromData) ? fromData : (Array.isArray(fromForm) ? fromForm : []);
  }
  mkDests(s){
   // Labels for any dest id (including book:<named>). Flat IVR lists exclude named books — see IvrDestPicker.

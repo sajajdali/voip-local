@@ -226,10 +226,26 @@ export function cleanBookingIvrs(raw: any, doctors: BookingDoctor[], ivrsHint?: 
   }).slice(0, 50);
 }
 
+/**
+ * Pick a catalog array from the save body, falling back to the current settings.
+ * Empty `[]` normally means "clear" — but if the body still lists named destinations
+ * while catalogs came through empty (stale frontend snapshot), keep the prior catalogs
+ * so destinations are not silently wiped on save.
+ */
+function pickCatalog(b: any, cur: BookingSettings | undefined, key: 'sections' | 'offices' | 'physicians') {
+  const v = b?.[key];
+  if (v === undefined || v === null) return cur?.[key];
+  if (Array.isArray(v) && v.length === 0) {
+    const docs = Array.isArray(b?.doctors) ? b.doctors : (cur?.doctors || []);
+    if (docs.length && Array.isArray(cur?.[key]) && cur![key].length) return cur![key];
+  }
+  return v;
+}
+
 export function cleanBookingGraph(b: any, cur?: BookingSettings): Pick<BookingSettings, 'sections' | 'offices' | 'physicians' | 'doctors' | 'bookingIvrs' | 'rootIvrId'> {
-  const sections = cleanSections(b?.sections ?? cur?.sections);
-  let offices = cleanOffices(b?.offices ?? cur?.offices);
-  let physicians = cleanPhysicians(b?.physicians ?? cur?.physicians);
+  const sections = cleanSections(pickCatalog(b, cur, 'sections'));
+  let offices = cleanOffices(pickCatalog(b, cur, 'offices'));
+  let physicians = cleanPhysicians(pickCatalog(b, cur, 'physicians'));
   const rawDocs = Array.isArray(b?.doctors) ? b.doctors : (cur?.doctors || []);
   // Migrate legacy free-typed place / doctor API ids into catalogs
   if (Array.isArray(rawDocs)) {

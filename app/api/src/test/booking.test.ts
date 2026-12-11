@@ -477,6 +477,36 @@ describe('per-tenant doctor / IVR graph', () => {
     assert.equal(g.rootIvrId, 'i1');
   });
 
+  it('keeps destinations when a stale save sends empty catalogs but still lists doctors', () => {
+    const cur = {
+      ...BOOKING_DEFAULTS,
+      ...sample(),
+    };
+    const g = cleanBookingGraph({
+      sections: [],
+      offices: [],
+      physicians: [],
+      doctors: cur.doctors,
+    }, cur);
+    assert.equal(g.sections.length, 1);
+    assert.equal(g.offices.length, 1);
+    assert.equal(g.physicians.length, 1);
+    assert.equal(g.doctors.length, 1);
+    assert.equal(g.doctors[0].id, 'docZ');
+  });
+
+  it('still clears catalogs when destinations are cleared too', () => {
+    const cur = { ...BOOKING_DEFAULTS, ...sample() };
+    const g = cleanBookingGraph({
+      sections: [],
+      offices: [],
+      physicians: [],
+      doctors: [],
+    }, cur);
+    assert.equal(g.sections.length, 0);
+    assert.equal(g.doctors.length, 0);
+  });
+
   it('migrates legacy bare place_id office fields into the offices catalog', () => {
     const g = cleanBookingGraph({
       sections: [{ id: 'sec1', label: 'جراحی', apiId: '1' }],
