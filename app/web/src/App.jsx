@@ -4850,15 +4850,19 @@ export default class App extends LiveApp {
   if (Array.isArray(fromForm) && fromForm.length) return fromForm;
   return Array.isArray(fromData) ? fromData : (Array.isArray(fromForm) ? fromForm : []);
  }
+ extDestRows(s){
+  return (s.exts || []).map(e => ({ id: 'e:' + e.n, n: e.n, name: e.name, label: 'داخلی ' + e.n + ' – ' + e.name }));
+ }
  mkDests(s){
-  // Labels for any dest id (including book:<named>). Flat IVR lists exclude named books — see IvrDestPicker.
+  // Labels for any dest id (including book:<named> / e:<n>). Flat IVR lists exclude named books + extensions — see IvrDestPicker.
   const bookDests = this.bookDestRows(s);
+  const extDests = this.extDestRows(s);
   return [
     ...s.vqs.map(q=>({id:'q:'+q.id,label:'صف '+q.name+' ('+q.num+')'})),
     ...s.rgroups.map(g=>({id:'rg:'+g.id,label:'گروه زنگ '+g.name+' ('+g.num+')'})),
     ...s.ivrs.map(i=>({id:'ivr:'+i.id,label:'IVR: '+i.name})),
     ...s.tconds.map(t=>({id:'tc:'+t.id,label:'شرط زمانی: '+t.name})),
-    ...s.exts.map(e=>({id:'e:'+e.n,label:'داخلی '+e.n+' – '+e.name})),
+    ...extDests.map(d=>({id:d.id,label:d.label})),
     ...s.snds.map(x=>({id:'ann:'+x.id,label:'پخش پیام «'+x.name+'» و قطع'})),
     ...bookDests.map(d=>({id:'book:'+d.id,label:'اتصال به نوبت‌دهی: '+(d.name||d.id)})),
     {id:'book',label:'نوبت‌دهی تلفنی (شناسه‌های پیش‌فرض)'},
@@ -4868,9 +4872,9 @@ export default class App extends LiveApp {
     {id:'hang',label:'قطع تماس'},
   ];
 }
- /** Flat destination list for ordinary selects — no named book:<id> (those go in the booking step). */
+ /** Flat destination list for ordinary selects — no named book:<id> / e:<n> (those go in the two-step picker). */
  mkGeneralDests(s){
-  return this.mkDests(s).filter(d => d.id !== 'book' && !String(d.id).startsWith('book:'));
+  return this.mkDests(s).filter(d => d.id !== 'book' && !String(d.id).startsWith('book:') && !String(d.id).startsWith('e:'));
  }
  toggleBl(num){const has=this.state.blist.some(b=>b.num===num);this.setState(st=>({blist:has?st.blist.filter(b=>b.num!==num):[{num,reason:'other',note:'افزوده‌شده از پرونده بیمار',date:TODAY,by:ME.name,hits:0,today:0,last:'—'},...st.blist]}));this.toast(has?'شماره از لیست سیاه حذف شد':'شماره به لیست سیاه اضافه شد');}
  tcState(s,t){const g=s.tgroups.find(x=>x.id===t.group);const d=new Date();const wd=jWeekday(d);const hm=pad(d.getHours())+':'+pad(d.getMinutes());const hol=t.useHol&&s.holidays.some(x=>x.date===TODAY);let inR=!!g&&g.ranges.some(r=>r.days.includes(wd)&&hm>=r.from&&hm<r.to);if(hol)inR=false;if(t.ovr==='open')inR=true;if(t.ovr==='closed')inR=false;return {inR,hol};}
@@ -5037,6 +5041,7 @@ export default class App extends LiveApp {
   const dests=this.mkDests(s);
   const generalDests=this.mkGeneralDests(s);
   const bookRows=this.bookDestRows(s);
+  const extRows=this.extDestRows(s);
   const dl=id=>{
     if(id==='book')return 'اتصال به نوبت‌دهی (شناسه‌های پیش‌فرض)';
     if(id&&String(id).startsWith('book:')){
@@ -5044,12 +5049,16 @@ export default class App extends LiveApp {
       const hit=bookRows.find(d=>d.id===bid);
       return hit?'اتصال به نوبت‌دهی: '+(hit.name||bid):'اتصال به نوبت‌دهی';
     }
+    if(id&&String(id).startsWith('e:')){
+      const hit=extRows.find(d=>d.id===id);
+      return hit?('اتصال به داخلی: '+(hit.label||hit.n)):'اتصال به داخلی';
+    }
     return (dests.find(d=>d.id===id)||{label:'—'}).label;
   };
   const iv=s.ivrs.find(i=>i.id===s.selIvr)||s.ivrs[0];
   const ui=(k,v)=>upd('ivrs',l=>l.map(x=>x.id===iv.id?{...x,[k]:v}:x));const KEYS='1234567890*#'.split('');
-  // Flat selects (timeout / invalid key): no named book:<id> clutter — only «اتصال به نوبت‌دهی» as book
-  const ivrFlatDests=[{id:'book',label:'اتصال به نوبت‌دهی'},...generalDests];
+  // Flat selects (timeout / invalid key): keep e:<n> choices; collapse named books to one «اتصال به نوبت‌دهی»
+  const ivrFlatDests=[{id:'book',label:'اتصال به نوبت‌دهی'},...extRows.map(d=>({id:d.id,label:d.label})),...generalDests];
   const vi={list:s.ivrs.map(i=>({...i,optCount:i.opts.length,select:()=>set({selIvr:i.id}),bg:iv&&i.id===iv.id?'#f3f8ea':'#fff',bd:iv&&i.id===iv.id?'#8DC63F':'#e7e8e3'})),
    add:()=>{const id='i'+Date.now();upd('ivrs',l=>[...l,{id,name:'منوی جدید',did:'—',greet:'s5',after:'s4',hours:'شنبه تا پنجشنبه · 09:00 تا 20:00',timeout:6,opts:[{k:'1',label:'پذیرش',dest:'q:q1'}]}]);set({selIvr:id});},
    has:!!iv,sel:iv?{rep:1,tdest:'vm',idest:'vm',...iv}:{},dests:ivrFlatDests,sounds:sndOpts,
@@ -5066,6 +5075,7 @@ export default class App extends LiveApp {
            value={o.dest}
            generalDests={generalDests}
            bookDests={bookRows}
+           extDests={extRows}
            onChange={setDestVal}
          />
        ),

@@ -434,6 +434,18 @@ describe('dialplan', () => {
     assert.match(e, /Goto\(cc-book-pick,doc_zamani,1\)/);
   });
 
+  it('maps اتصال به داخلی (e:<n>) to cc-ext Dial bridge', () => {
+    const cfg = base();
+    assert.equal(destTarget('e:1001', cfg), 'cc-ext,1001,1');
+    assert.equal(destTarget('e:9999', cfg), 'cc-hang,s,1');
+    const e = ext({
+      ...cfg,
+      ivrs: [{ id: 'main', name: 'Main', opts: [{ k: '1', label: 'اتصال به داخلی', dest: 'e:1001' }] }],
+    });
+    assert.match(e, /exten => 1,1,NoOp\(اتصال به داخلی\)\n same => n,UserEvent\(CCEvent,Type: call\.ivr,[^\n]*\)\n same => n,Goto\(cc-ext,1001,1\)/);
+    assert.match(e, /\[cc-ext\][\s\S]*exten => 1001,1,[\s\S]*Dial\(PJSIP\/1001,/);
+  });
+
   it('sends calls to the fallback while the line is off, and drops the codes', () => {
     const cfg = { ...base(), booking: { enabled: false, code: '*643', trackCode: '*644', fallback: 'vm' } };
     assert.equal(destTarget('book', cfg), 'cc-vm,s,1');

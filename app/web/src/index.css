@@ -149,13 +149,13 @@ h1{font-family:'Noto Kufi Arabic','Readex Pro',sans-serif}
   .cc-ivr-dest{grid-column:1/-1}
   .cc-ivr-label,.cc-ivr-dest select,.cc-ivr-picker-sel{font-size:16px!important;padding:12px 14px!important}
   .cc-ivr-del{font-size:18px!important;padding:10px!important;min-width:44px;min-height:44px}
-  .cc-ivr-book{border-radius:14px!important}
-  .cc-ivr-book-head{padding:14px 14px 12px!important}
-  .cc-ivr-book-title{font-size:14px!important}
-  .cc-ivr-book-sub{font-size:13px!important;line-height:1.7!important}
-  .cc-ivr-book-lab{font-size:13px!important}
-  .cc-ivr-book-empty{font-size:13.5px!important;line-height:1.75!important;padding:12px 14px!important}
-  .cc-ivr-book-body{padding:14px!important;gap:10px!important}
+  .cc-ivr-book,.cc-ivr-ext{border-radius:14px!important}
+  .cc-ivr-book-head,.cc-ivr-ext-head{padding:14px 14px 12px!important}
+  .cc-ivr-book-title,.cc-ivr-ext-title{font-size:14px!important}
+  .cc-ivr-book-sub,.cc-ivr-ext-sub{font-size:13px!important;line-height:1.7!important}
+  .cc-ivr-book-lab,.cc-ivr-ext-lab{font-size:13px!important}
+  .cc-ivr-book-empty,.cc-ivr-ext-empty{font-size:13.5px!important;line-height:1.75!important;padding:12px 14px!important}
+  .cc-ivr-book-body,.cc-ivr-ext-body{padding:14px!important;gap:10px!important}
   .cc-ivr-picker{gap:12px!important}
 
   /* nested booking-graph IVR key rows */
