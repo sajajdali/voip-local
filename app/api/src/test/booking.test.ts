@@ -4,6 +4,7 @@ import * as net from 'net';
 import { describe, it } from 'node:test';
 import {
   Answer, BOOKING_DEFAULTS, BookingApiError, BookingApiLike, BookingSettings, FlowCtx, FlowState, FreeTimes, MSG, Tracked,
+  applyDoctorIds, bookingGraphLayout, cleanBookingGraph, doctorApiIds,
   normalizeMobile, numberFa, parseDays, reminderCallFile, runBooking, runCancelNotice, runReminder, runTracking, sayCode, sayDate, sayMobile, stagesReached, stoppedAt, validNationalCode,
 } from '../booking';
 import { AgiChan, AgiHangup, startFastAgi } from '../fastagi';
@@ -409,5 +410,64 @@ describe('dialplan', () => {
     assert.equal(destTarget('booktrack', cfg), 'cc-vm,s,1');
     assert.doesNotMatch(ext(cfg), /exten => \*64[34]/);
     assert.equal(destTarget('book', { ...base(), booking: { enabled: false } }), 'cc-hang,s,1');
+  });
+});
+
+describe('per-tenant doctor / IVR graph', () => {
+  const sample = () => cleanBookingGraph({
+    sections: [{ id: 'sec1', label: 'جراحی', apiId: '1' }],
+    doctors: [{ id: 'docZ', name: 'دکتر زمانی', sectionId: 'sec1', officeId: '2', doctorId: '6' }],
+    bookingIvrs: [
+      { id: 'root', name: 'منوی اصلی نوبت', opts: [{ k: '1', label: 'زمانی', dest: 'doc:docZ' }, { k: '2', label: 'زیرمنو', dest: 'ivr:sub' }] },
+      { id: 'sub', name: 'زیرمنو', opts: [{ k: '1', label: 'زمانی', dest: 'doc:docZ' }] },
+    ],
+    rootIvrId: 'root',
+  });
+
+  it('keeps section / office / doctor ids on the doctor node', () => {
+    const g = sample();
+    assert.deepEqual(doctorApiIds({ ...BOOKING_DEFAULTS, ...g }, 'docZ'), { doctorId: '6', placeId: '2', kind: '1', name: 'دکتر زمانی' });
+    const s = applyDoctorIds({ ...BOOKING_DEFAULTS, ...g }, 'docZ');
+    assert.equal(s.doctorId, '6');
+    assert.equal(s.placeId, '2');
+    assert.equal(s.kind, '1');
+  });
+
+  it('builds an RTL graph layout with IVR→doctor edges', () => {
+    const lay = bookingGraphLayout({ ...BOOKING_DEFAULTS, ...sample() });
+    assert.equal(lay.rootIvrId, 'root');
+    assert.ok(lay.nodes.some(n => n.kind === 'ivr' && n.id === 'root'));
+    assert.ok(lay.nodes.some(n => n.kind === 'doc' && n.id === 'docZ'));
+    assert.ok(lay.edges.some(e => e.from === 'root' && e.to === 'docZ' && e.key === '1'));
+  });
+
+  it('isolates junk destinations and drops unknown refs', () => {
+    const g = cleanBookingGraph({
+      sections: [{ id: 'sec1', label: 'A', apiId: '9' }],
+      doctors: [{ id: 'd1', name: 'D', sectionId: 'sec1', officeId: '2', doctorId: '6' }],
+      bookingIvrs: [{ id: 'i1', name: 'M', opts: [{ k: '1', dest: 'doc:missing' }, { k: '2', dest: 'doc:d1' }, { k: 'x', dest: 'doc:d1' }] }],
+      rootIvrId: 'nope',
+    });
+    assert.deepEqual(g.bookingIvrs[0].opts.map(o => o.dest), ['doc:d1']);
+    assert.equal(g.rootIvrId, 'i1');
+  });
+
+  it('runtime booking walks the IVR then uses the doctor node ids for store', async () => {
+    const g = sample();
+    const ch = new FakeChan(['1', '2', '1', '1111111111', '1', '5']);
+    const { api, calls } = fakeApi({
+      freeTimes: async function (this: any) {
+        // BookingApi.freeTimes is bound via settings on ctx.api after pick — FakeApi ignores s; assert via store args
+        return { doctor: '6', settingId: '3', days: T };
+      },
+    });
+    const c = ctx(ch, api, S(g));
+    await runBooking(c);
+    assert.equal(c.st.result, 'booked');
+    assert.equal(c.s.doctorId, '6');
+    assert.equal(c.s.placeId, '2');
+    assert.equal(c.s.kind, '1');
+    assert.deepEqual(calls.store[0], ['09121234567', '6', T[0][0], '1111111111']);
+    assert.ok(c.st.steps.some(x => x.s === 'doctor' && String(x.v || '').includes('d=6')));
   });
 });

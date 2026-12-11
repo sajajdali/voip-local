@@ -27,6 +27,35 @@ export const BOOKING_PORT = 4573;
 export const BOOKING_SOUNDS = process.env.BOOKING_SOUNDS_DIR || '/var/lib/asterisk/sounds/booking';
 const OUTGOING = process.env.ASTERISK_OUTGOING_DIR || '/var/spool/asterisk/outgoing';
 
+/** بخش catalog (per-tenant): label for the panel + apiId sent as `kind` to the appointment API. */
+export interface BookingSection {
+  id: string;
+  label: string;
+  apiId: string;
+}
+
+/** Doctor node (per-tenant): display name + مطب id + پزشک id; بخش from sectionRef. */
+export interface BookingDoctor {
+  id: string;
+  name: string;
+  sectionId: string;
+  officeId: string;
+  doctorId: string;
+}
+
+/** Named booking IVR option: digit → another booking IVR or a doctor. */
+export interface BookingIvrOpt {
+  k: string;
+  label: string;
+  dest: string; // `ivr:<id>` | `doc:<id>`
+}
+
+export interface BookingIvr {
+  id: string;
+  name: string;
+  opts: BookingIvrOpt[];
+}
+
 export interface BookingSettings {
   enabled: boolean; code: string; trackCode: string;
   baseUrl: string; user: string; pass: string; apiTimeout: number;
@@ -35,6 +64,11 @@ export interface BookingSettings {
   digitTimeout: number; retries: number;
   backDest: string; fallback: string;
   reminders: boolean; remindToken: string; remindRetries: number; remindRetryMin: number; remindRing: number;
+  /** Per-tenant graph: sections, doctors, named IVRs (isolated in tenantConfig.booking). */
+  sections: BookingSection[];
+  doctors: BookingDoctor[];
+  bookingIvrs: BookingIvr[];
+  rootIvrId: string;
 }
 // the old IVR's values: doctor 4 asked for (the API picks the doctor), place 1, kind 1, 6 s per answer, 3 tries
 export const BOOKING_DEFAULTS: BookingSettings = {
@@ -45,10 +79,143 @@ export const BOOKING_DEFAULTS: BookingSettings = {
   digitTimeout: 6, retries: 3,
   backDest: '', fallback: '',
   reminders: false, remindToken: '', remindRetries: 2, remindRetryMin: 60, remindRing: 60,
+  sections: [], doctors: [], bookingIvrs: [], rootIvrId: '',
 };
 
 const clamp = (v: any, min: number, max: number, d: number) => { const n = Math.round(+v); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : d; };
 const word = (v: any) => String(v ?? '').trim().replace(/[^A-Za-z0-9_-]/g, '');
+const nid = (v: any, prefix: string) => word(v) || (prefix + Math.random().toString(36).slice(2, 10));
+const faLabel = (v: any, max = 80) => String(v ?? '').trim().slice(0, max);
+
+/** Resolve the three appointment API ids from a doctor node + its بخش. */
+export function doctorApiIds(s: BookingSettings, doctorLocalId: string): { doctorId: string; placeId: string; kind: string; name: string } | null {
+  const d = (s.doctors || []).find(x => x.id === doctorLocalId);
+  if (!d) return null;
+  const sec = (s.sections || []).find(x => x.id === d.sectionId);
+  const kind = word(sec?.apiId) || word(d.sectionId) || s.kind || '1';
+  const doctorId = word(d.doctorId) || s.doctorId;
+  const placeId = word(d.officeId) || s.placeId;
+  if (!doctorId || !placeId) return null;
+  return { doctorId, placeId, kind, name: d.name || doctorId };
+}
+
+export function applyDoctorIds(s: BookingSettings, doctorLocalId: string): BookingSettings {
+  const ids = doctorApiIds(s, doctorLocalId);
+  if (!ids) return s;
+  return { ...s, doctorId: ids.doctorId, placeId: ids.placeId, kind: ids.kind };
+}
+
+export function cleanSections(raw: any): BookingSection[] {
+  if (!Array.isArray(raw)) return [];
+  const out: BookingSection[] = [];
+  const seen = new Set<string>();
+  for (const r of raw) {
+    const id = word(r?.id) || nid('', 'sec_');
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const apiId = word(r?.apiId ?? r?.sectionId ?? r?.kind);
+    const label = faLabel(r?.label ?? r?.name) || apiId || id;
+    if (!apiId) continue;
+    out.push({ id, label, apiId });
+  }
+  return out.slice(0, 100);
+}
+
+export function cleanDoctors(raw: any, sections: BookingSection[]): BookingDoctor[] {
+  if (!Array.isArray(raw)) return [];
+  const secIds = new Set(sections.map(s => s.id));
+  const out: BookingDoctor[] = [];
+  const seen = new Set<string>();
+  for (const r of raw) {
+    const id = word(r?.id) || nid('', 'doc_');
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const doctorId = word(r?.doctorId ?? r?.apiDoctorId);
+    const officeId = word(r?.officeId ?? r?.placeId ?? r?.maktabId);
+    let sectionId = word(r?.sectionId ?? r?.sectionRef);
+    if (sectionId && !secIds.has(sectionId)) {
+      // allow inline بخش: create ephemeral match by api id
+      const byApi = sections.find(s => s.apiId === sectionId);
+      sectionId = byApi?.id || sectionId;
+    }
+    const name = faLabel(r?.name ?? r?.displayName) || ('پزشک ' + (doctorId || id));
+    if (!doctorId || !officeId || !sectionId) continue;
+    out.push({ id, name, sectionId, officeId, doctorId });
+  }
+  return out.slice(0, 200);
+}
+
+export function cleanBookingIvrs(raw: any, doctors: BookingDoctor[], ivrsHint?: BookingIvr[]): BookingIvr[] {
+  if (!Array.isArray(raw)) return [];
+  const draft: BookingIvr[] = [];
+  const seen = new Set<string>();
+  for (const r of raw) {
+    const id = word(r?.id) || nid('', 'bivr_');
+    if (seen.has(id)) continue;
+    seen.add(id);
+    draft.push({ id, name: faLabel(r?.name) || ('منوی ' + id), opts: [] });
+  }
+  const ivrIds = new Set(draft.map(i => i.id));
+  const docIds = new Set(doctors.map(d => d.id));
+  return draft.map((ivr, idx) => {
+    const src = raw[idx] || {};
+    const opts: BookingIvrOpt[] = [];
+    const keys = new Set<string>();
+    for (const o of Array.isArray(src.opts) ? src.opts : []) {
+      const k = String(o?.k ?? o?.key ?? '').trim();
+      if (!/^[0-9*#]$/.test(k) || keys.has(k)) continue;
+      const dest = String(o?.dest || '').trim();
+      const m = /^(ivr|doc):([A-Za-z0-9_-]+)$/.exec(dest);
+      if (!m) continue;
+      if (m[1] === 'ivr' && !ivrIds.has(m[2])) continue;
+      if (m[1] === 'doc' && !docIds.has(m[2])) continue;
+      keys.add(k);
+      opts.push({ k, label: faLabel(o?.label) || k, dest });
+    }
+    return { ...ivr, opts: opts.slice(0, 12) };
+  }).slice(0, 50);
+}
+
+export function cleanBookingGraph(b: any, cur?: BookingSettings): Pick<BookingSettings, 'sections' | 'doctors' | 'bookingIvrs' | 'rootIvrId'> {
+  const sections = cleanSections(b?.sections ?? cur?.sections);
+  const doctors = cleanDoctors(b?.doctors ?? cur?.doctors, sections);
+  const bookingIvrs = cleanBookingIvrs(b?.bookingIvrs ?? cur?.bookingIvrs, doctors);
+  let rootIvrId = word(b?.rootIvrId ?? cur?.rootIvrId);
+  if (rootIvrId && !bookingIvrs.some(i => i.id === rootIvrId)) rootIvrId = '';
+  if (!rootIvrId && bookingIvrs.length) rootIvrId = bookingIvrs[0].id;
+  return { sections, doctors, bookingIvrs, rootIvrId };
+}
+
+/** Layout for the RTL connection graph (panel + docs); pure, no DOM. */
+export function bookingGraphLayout(s: BookingSettings) {
+  const ivrs = s.bookingIvrs || [];
+  const doctors = s.doctors || [];
+  const sections = s.sections || [];
+  const secBy = Object.fromEntries(sections.map(x => [x.id, x]));
+  const ivrNodes = ivrs.map((ivr, i) => ({
+    id: ivr.id, kind: 'ivr' as const, name: ivr.name, root: ivr.id === s.rootIvrId,
+    x: 120, y: 40 + i * 110,
+  }));
+  const docNodes = doctors.map((d, i) => {
+    const sec = secBy[d.sectionId];
+    return {
+      id: d.id, kind: 'doc' as const, name: d.name,
+      sectionLabel: sec?.label || '', sectionApiId: sec?.apiId || '',
+      officeId: d.officeId, doctorId: d.doctorId,
+      x: 420, y: 40 + i * 100,
+    };
+  });
+  const edges: { from: string; to: string; key: string; label: string }[] = [];
+  for (const ivr of ivrs) {
+    for (const o of ivr.opts || []) {
+      const m = /^(ivr|doc):([A-Za-z0-9_-]+)$/.exec(o.dest || '');
+      if (!m) continue;
+      edges.push({ from: ivr.id, to: m[2], key: o.k, label: o.label || o.k });
+    }
+  }
+  const height = Math.max(160, 40 + Math.max(ivrs.length, doctors.length) * 110);
+  return { nodes: [...ivrNodes, ...docNodes], edges, width: 640, height, rootIvrId: s.rootIvrId || '' };
+}
 
 // ---------------------------------------------------------------- prompts and speech
 
@@ -288,22 +455,65 @@ async function finish(ctx: FlowCtx, run: () => Promise<void>) {
   }
 }
 
-/** Main-menu key 2. */
+/** Walk per-tenant booking IVR graph until a doctor is chosen; returns local doctor id or null. */
+export async function pickDoctorFromGraph(ctx: FlowCtx): Promise<string | null> {
+  const { s, st } = ctx;
+  const { play, ask, step } = tools(ctx);
+  const root = word(s.rootIvrId);
+  if (!root || !(s.bookingIvrs || []).length || !(s.doctors || []).length) return null;
+  let cur = root;
+  const seen = new Set<string>();
+  for (let depth = 0; depth < 20; depth++) {
+    if (seen.has(cur)) { st.error = 'ivr loop'; return null; }
+    seen.add(cur);
+    const ivr = (s.bookingIvrs || []).find(x => x.id === cur);
+    if (!ivr || !(ivr.opts || []).length) return null;
+    step('ivr', undefined, ivr.name || cur);
+    let digit = '';
+    for (let i = 0; ; i++) {
+      digit = await ask('pickDoc', MSG.chooseTime, 1);
+      if (digit === '*') throw new Back();
+      const opt = (ivr.opts || []).find(o => o.k === digit);
+      if (opt) {
+        step('ivrKey', digit, opt.dest);
+        const m = /^(ivr|doc):([A-Za-z0-9_-]+)$/.exec(opt.dest || '');
+        if (!m) { await play(MSG.wrongNumber); continue; }
+        if (m[1] === 'doc') return m[2];
+        cur = m[2];
+        break;
+      }
+      await play(MSG.wrongNumber);
+      if (i + 1 >= s.retries) throw new Done();
+    }
+  }
+  return null;
+}
+
 export async function runBooking(ctx: FlowCtx) {
-  const { s, api, st, ch } = ctx;
+  const { st, ch } = ctx;
   const { play, step, ask, call } = tools(ctx);
   const callerMobile = normalizeMobile(ch.vars.callerid || '') || normalizeMobile(ch.vars.calleridname || '');
 
   await finish(ctx, async () => {
     st.kind = 'book';
+    // Per-tenant doctor graph: walk named IVRs until a doctor node supplies section/office/doctor ids
+    const picked = await pickDoctorFromGraph(ctx);
+    if (picked) {
+      const next = applyDoctorIds(ctx.s, picked);
+      ctx.s = next;
+      // Refresh real API client with the doctor node's three ids; keep injected mocks in tests
+      if (ctx.api instanceof BookingApi) ctx.api = new BookingApi(next);
+      const ids = doctorApiIds(next, picked);
+      if (ids) step('doctor', undefined, `${ids.name} · d=${ids.doctorId} o=${ids.placeId} s=${ids.kind}`);
+    }
     // «قبلاً توسط دکتر درمان شده‌اید؟» 1 = yes: the Mata app link by SMS, 2 = no: book a first visit
-    if (s.askTreated) {
+    if (ctx.s.askTreated) {
       let d = '';
       for (let i = 0; ; i++) {
         d = await ask('treated', MSG.treated, 1);
         if (d === '1' || d === '2') break;
         await play(MSG.wrongNumber);
-        if (i + 1 >= s.retries) throw new Done();
+        if (i + 1 >= ctx.s.retries) throw new Done();
       }
       if (d === '1') return mataLink();
     }
@@ -311,6 +521,7 @@ export async function runBooking(ctx: FlowCtx) {
   });
 
   async function mataLink() {
+    const { api, s } = ctx;
     st.kind = 'mata';
     let mobile = callerMobile;
     for (let i = 0; !mobile; i++) {
@@ -331,6 +542,7 @@ export async function runBooking(ctx: FlowCtx) {
   }
 
   async function book(): Promise<void> {
+    const { api, s } = ctx;
     const ft = await call('apiTimes', () => api.freeTimes(), r => (r ? r.days.reduce((a, d) => a + d.length, 0) + ' times · doctor ' + r.doctor : 'no schedule'));
     if (!ft || !ft.days.length) { st.result = 'no_slots'; await play(MSG.noTimes); return; }
     st.doctor = ft.doctor;
@@ -362,7 +574,7 @@ export async function runBooking(ctx: FlowCtx) {
       if (d === '*') return null;
       if (validNationalCode(d)) { st.natMasked = maskNat(d); st.nationalCode = d; return d; }
       await play(MSG.wrongCodeMeli);
-      if (i + 1 >= s.retries) throw new Done();
+      if (i + 1 >= ctx.s.retries) throw new Done();
     }
   }
 
@@ -373,7 +585,7 @@ export async function runBooking(ctx: FlowCtx) {
         if (typed === '*') { const n = await nationalCode(); if (n === null) return book(); nat = n; continue; }
         mobile = normalizeMobile(typed);
         fromCaller = false;
-        if (!mobile) { await play(MSG.wrongMobile); if (++bad >= s.retries) throw new Done(); continue; }
+        if (!mobile) { await play(MSG.wrongMobile); if (++bad >= ctx.s.retries) throw new Done(); continue; }
       }
       // «شماره موبایل تماس‌گرفته‌شده … می‌باشد» 1 = confirm, 2 = another number, * = national code again
       await play(fromCaller ? MSG.mobileAuto : MSG.mobileIs, ...sayMobile(mobile));
@@ -389,7 +601,7 @@ export async function runBooking(ctx: FlowCtx) {
     st.mobile = mobile;
     step('mobile', undefined, mobile);
     const ts = Math.round(st.slotAt!.getTime() / 1000);
-    const r = await call('apiStore', () => api.store(mobile, st.doctor!, ts, nat), ans);
+    const r = await call('apiStore', () => ctx.api.store(mobile, st.doctor!, ts, nat), ans);
     if (!r.ok || !r.code) {
       st.result = r.errorCode === 1 ? 'duplicate' : 'not_booked'; st.error = r.message;
       await play(r.errorCode === 1 ? MSG.duplicate : MSG.notFound);
@@ -397,7 +609,7 @@ export async function runBooking(ctx: FlowCtx) {
     }
     st.code = r.code; st.result = 'booked';
     await play(MSG.yourCode, ...sayCode(r.code), MSG.forDay, ...sayDate(st.slotAt!), MSG.stored);
-    if (s.survey) await survey();
+    if (ctx.s.survey) await survey();
     else throw new Done();
   }
 
@@ -407,7 +619,7 @@ export async function runBooking(ctx: FlowCtx) {
       const d = await ask('survey', MSG.survey, 1);
       if (/^[1-5]$/.test(d)) { score = +d; break; }
       await play(MSG.surveyWrong);
-      if (i + 1 >= s.retries) throw new Done();
+      if (i + 1 >= ctx.s.retries) throw new Done();
     }
     st.survey = score;
     step('surveyScore', String(score));
@@ -416,7 +628,7 @@ export async function runBooking(ctx: FlowCtx) {
     if (ctx.recDir) {
       const rel = `cc-svc/booking-${Date.now()}-${st.code}`;
       st.surveyRec = rel + '.wav';
-      await ch.recordFile(path.posix.join(ctx.recDir, rel), s.surveyMaxSec * 1000);
+      await ch.recordFile(path.posix.join(ctx.recDir, rel), ctx.s.surveyMaxSec * 1000);
       step('surveyRec', undefined, st.surveyRec);
     }
     await play(MSG.surveyBye);
@@ -580,18 +792,22 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
   onModuleDestroy() { this.server?.close(); }
 
   async settings(tenantId?: string | null): Promise<BookingSettings> {
+    const wrap = (data: any): BookingSettings => {
+      const merged = { ...BOOKING_DEFAULTS, ...(data || {}) };
+      return { ...merged, ...cleanBookingGraph(merged) };
+    };
     if (tenantId) {
       const r = await this.db.tenantConfig.findUnique({ where: { tenantId_key: { tenantId, key: 'booking' } } });
-      if (r) return { ...BOOKING_DEFAULTS, ...((r.data as any) || {}) };
+      if (r) return wrap(r.data);
       // fall through to platform defaults if tenant has not configured yet
     }
     const r = await this.db.configEntry.findUnique({ where: { key: 'booking' } });
-    return { ...BOOKING_DEFAULTS, ...((r?.data as any) || {}) };
+    return wrap(r?.data);
   }
 
   publicView(s: BookingSettings) {
     const { pass, ...rest } = s;
-    return { ...rest, hasPass: !!pass };
+    return { ...rest, hasPass: !!pass, graph: bookingGraphLayout(s) };
   }
 
   private async handle(ch: AgiChannel) {
@@ -646,6 +862,7 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
     const dest = (k: 'backDest' | 'fallback') => { const x = String(val(k) || ''); return x === 'book' || x === 'booktrack' ? '' : x; };
     const baseUrl = String(val('baseUrl') || '').trim();
     if (baseUrl && !/^https?:\/\/\S+$/i.test(baseUrl)) throw new BadRequestException('آدرس API باید با http:// یا https:// شروع شود');
+    const graph = cleanBookingGraph(b, cur);
     const next: BookingSettings = {
       enabled: !!val('enabled'), code: code('code'), trackCode: code('trackCode'),
       baseUrl, user: String(val('user') || '').trim(),
@@ -658,6 +875,7 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
       reminders: !!val('reminders'),
       remindToken: b.newToken ? randomBytes(24).toString('hex') : cur.remindToken || (val('reminders') ? randomBytes(24).toString('hex') : ''),
       remindRetries: clamp(val('remindRetries'), 0, 5, 2), remindRetryMin: clamp(val('remindRetryMin'), 5, 240, 60), remindRing: clamp(val('remindRing'), 20, 120, 60),
+      ...graph,
     };
     if (next.code && next.code === next.trackCode) throw new BadRequestException('کد نوبت‌دهی و کد پیگیری باید متفاوت باشند');
     const exts = Array.isArray(cfg.exts) ? cfg.exts : [];
@@ -688,15 +906,16 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** «تست اتصال»: the free times exactly as a call asks for them (tenant-scoped when logged in as tenant). */
-  async test(tenantId?: string | null) {
-    const s = await this.settings(tenantId);
+  async test(tenantId?: string | null, doctorLocalId?: string) {
+    let s = await this.settings(tenantId);
+    if (doctorLocalId) s = applyDoctorIds(s, doctorLocalId);
     const t0 = Date.now();
     try {
       const ft = await new BookingApi(s).freeTimes();
-      if (!ft) return { ok: true, ms: Date.now() - t0, count: 0, days: 0, times: [] };
+      if (!ft) return { ok: true, ms: Date.now() - t0, count: 0, days: 0, times: [], using: { doctorId: s.doctorId, placeId: s.placeId, kind: s.kind } };
       const fmt = (t: number) => { const d = new Date(t * 1000); return jalaliDate(d) + ' ' + hhmm(d); };
-      return { ok: true, ms: Date.now() - t0, doctor: ft.doctor, days: ft.days.length, count: ft.days.reduce((a, d) => a + d.length, 0), times: ft.days.flat().slice(0, 4).map(fmt) };
-    } catch (e) { return { ok: false, ms: Date.now() - t0, error: (e as Error).message }; }
+      return { ok: true, ms: Date.now() - t0, doctor: ft.doctor, days: ft.days.length, count: ft.days.reduce((a, d) => a + d.length, 0), times: ft.days.flat().slice(0, 4).map(fmt), using: { doctorId: s.doctorId, placeId: s.placeId, kind: s.kind } };
+    } catch (e) { return { ok: false, ms: Date.now() - t0, error: (e as Error).message, using: { doctorId: s.doctorId, placeId: s.placeId, kind: s.kind } }; }
   }
 
   /** The booking system asks for a reminder / cancellation call (instead of SSH to Issabel and cal_fire.php). */
@@ -757,7 +976,7 @@ export class BookingController {
 
   @Perm('vbook', 'edit')
   @Post('test')
-  test(@CurrentUser() me: Me) { return this.booking.test(me.tenantId); }
+  test(@Body() b: any, @CurrentUser() me: Me) { return this.booking.test(me.tenantId, b?.doctorLocalId ? String(b.doctorLocalId) : undefined); }
 
   /** Called by the booking system (token in X-Booking-Token); queues the reminder / cancellation call. */
   @Public()

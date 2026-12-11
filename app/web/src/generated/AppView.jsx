@@ -8348,14 +8348,21 @@ export default function AppView({ vm }) {
                     <input type="password" value={vm.bk2?.f?.pass} onChange={vm.bk2?.set?.pass} placeholder={vm.bk2?.passPh} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "10px 12px", fontSize: "13px", outline: "none", background: "#fff", color: "#16213A", fontFamily: "inherit", width: "100%", direction: "ltr", textAlign: "left"}} />
                   </label>
                 </div>
-                <div style={{display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: "10px"}}>
+                <div style={{fontSize: "11px", color: "#7A889C", lineHeight: "1.7", background: "#F7F9FC", border: "1px solid #E3E8EF", borderRadius: "10px", padding: "10px 12px"}}>
+                  {"شناسه‌های زیر فقط وقتی استفاده می‌شوند که گراف پزشک/IVR برای این مستأجر خالی باشد یا IVR ورودی تنظیم نشده باشد. با تعریف پزشک در گراف، سه شناسه از همان گره خوانده می‌شود."}
+                </div>
+                <div style={{display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: "10px"}}>
                   <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82"}}>
-                    {"شناسه پزشک"}
+                    {"شناسه پزشک (پیش‌فرض)"}
                     <input type="text" value={vm.bk2?.f?.doctorId} onChange={vm.bk2?.set?.doctorId} placeholder="4" style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "10px 12px", fontSize: "13px", outline: "none", background: "#fff", color: "#16213A", fontFamily: "inherit", width: "100%", direction: "ltr", textAlign: "left"}} />
                   </label>
                   <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82"}}>
-                    {"شناسه مطب"}
+                    {"شناسه مطب (پیش‌فرض)"}
                     <input type="text" value={vm.bk2?.f?.placeId} onChange={vm.bk2?.set?.placeId} placeholder="1" style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "10px 12px", fontSize: "13px", outline: "none", background: "#fff", color: "#16213A", fontFamily: "inherit", width: "100%", direction: "ltr", textAlign: "left"}} />
+                  </label>
+                  <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82"}}>
+                    {"شناسه بخش kind (پیش‌فرض)"}
+                    <input type="text" value={vm.bk2?.f?.kind} onChange={vm.bk2?.set?.kind} placeholder="1" style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "10px 12px", fontSize: "13px", outline: "none", background: "#fff", color: "#16213A", fontFamily: "inherit", width: "100%", direction: "ltr", textAlign: "left"}} />
                   </label>
                   <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82"}}>
                     {"مهلت جواب (ثانیه)"}
@@ -8374,7 +8381,7 @@ export default function AppView({ vm }) {
                 {(vm.bk2?.testBad) ? (<>
                   <div style={{background: "#fdeceb", border: "1px solid #f5c2bd", color: "#b42318", borderRadius: "12px", padding: "10px 14px", fontSize: "12px", lineHeight: "1.8"}}>{vm.bk2?.testText}</div>
                 </>) : null}
-                <div style={{fontSize: "11px", color: "#7A889C", lineHeight: "1.7"}}>{"رمز در صفحه نمایش داده نمی‌شود؛ اگر خالی بماند رمز قبلی حفظ می‌شود."}</div>
+                <div style={{fontSize: "11px", color: "#7A889C", lineHeight: "1.7"}}>{"رمز در صفحه نمایش داده نمی‌شود؛ اگر خالی بماند رمز قبلی حفظ می‌شود. آدرس پایه API برای همه پزشکان این مستأجر یکی است."}</div>
               </div>
               <div style={{background: "#fff", border: "1px solid #E3E8EF", borderRadius: "20px", padding: "20px", display: "flex", flexDirection: "column", gap: "14px", flex: "1 1 320px", minWidth: "0"}}>
                 <div style={{fontWeight: "700", fontSize: "15px"}}>{"سناریوی تماس"}</div>
@@ -8421,6 +8428,7 @@ export default function AppView({ vm }) {
                 </div>
               </div>
             </div>
+            {(vm.bk2?.graphEl) ? vm.bk2.graphEl : null}
             <div style={{background: "#fff", border: "1px solid #E3E8EF", borderRadius: "20px", padding: "20px", display: "flex", flexDirection: "column", gap: "14px"}}>
               <div style={{display: "flex", alignItems: "center", gap: "12px"}}>
                 <div style={{flex: "1"}}>

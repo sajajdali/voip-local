@@ -2,6 +2,7 @@
 // Edit those two files and re-run the script; do not edit App.jsx by hand.
 import React from 'react';
 import AppView from './generated/AppView.jsx';
+import BookingDoctorGraph from './BookingDoctorGraph.jsx';
 import { api, auth, socket } from './api.js';
 import { TODAY, MONTH_START, jAdd, jWeekday, jLong, WD_NAMES, jStr, jToDate, pad as jpad } from './jalali.js';
 
@@ -996,7 +997,7 @@ class LiveApp extends React.Component {
 
   bookingVals(s) {
     const d = s.bkgData, st = d ? d.status : null;
-    const f = s.bkgForm || { enabled: false, code: '*643', trackCode: '*644', baseUrl: '', user: '', pass: '', apiTimeout: 12, doctorId: '4', placeId: '1', kind: '1', askTreated: true, allowCancel: true, survey: true, surveyMaxSec: 30, digitTimeout: 6, retries: 3, backDest: '', fallback: '', reminders: false, remindRetries: 2, remindRetryMin: 60, remindRing: 60 };
+    const f = s.bkgForm || { enabled: false, code: '*643', trackCode: '*644', baseUrl: '', user: '', pass: '', apiTimeout: 12, doctorId: '4', placeId: '1', kind: '1', askTreated: true, allowCancel: true, survey: true, surveyMaxSec: 30, digitTimeout: 6, retries: 3, backDest: '', fallback: '', reminders: false, remindRetries: 2, remindRetryMin: 60, remindRing: 60, sections: [], doctors: [], bookingIvrs: [], rootIvrId: '' };
     const setF = o => this.setState({ bkgForm: { ...f, ...o } });
     const NUM = ['apiTimeout', 'surveyMaxSec', 'digitTimeout', 'retries', 'remindRetries', 'remindRetryMin', 'remindRing'];
     const fa = n => (+n || 0).toLocaleString('fa-IR');
@@ -1049,7 +1050,7 @@ class LiveApp extends React.Component {
         catch (e) { this.setState({ bkgTest: { ok: false, error: e.message }, bkgBusy: false }); }
       },
       hasTest: !!t, testOk: !!(t && t.ok), testBad: !!(t && !t.ok),
-      testText: t ? (t.ok ? (t.count ? 'اتصال برقرار است · پزشک ' + fa(t.doctor) + ' · ' + fa(t.count) + ' زمان خالی در ' + fa(t.days) + ' روز · اولین‌ها: ' + t.times.join('، ') : 'اتصال برقرار است ولی زمان خالی نیست') + ' (' + fa(t.ms) + ' میلی‌ثانیه)' : t.error) : '',
+      testText: t ? (t.ok ? (t.count ? 'اتصال برقرار است · پزشک ' + fa(t.doctor) + ' · ' + fa(t.count) + ' زمان خالی در ' + fa(t.days) + ' روز · اولین‌ها: ' + t.times.join('، ') : 'اتصال برقرار است ولی زمان خالی نیست') + ' (' + fa(t.ms) + ' میلی‌ثانیه)' + (t.using ? ' · d=' + t.using.doctorId + ' o=' + t.using.placeId + ' s=' + t.using.kind : '') : t.error) : '',
       goIvr: () => this.setState({ page: 'vivr' }),
       hasRecent: !!(d && d.recent.length), noRecent: !(d && d.recent.length),
       recent: (d ? d.recent : []).map(r => {
@@ -1057,6 +1058,21 @@ class LiveApp extends React.Component {
         return { ...r, when: r.date + ' · ' + r.time, who: r.caller || r.mobile || '—', kindText: KIND[r.kind] || r.kind,
           resText: x[0], resBg: x[1], resFg: x[2], detail: [r.slot, r.code ? 'کد ' + r.code : '', r.survey ? 'نظرسنجی ' + fa(r.survey) + ' از ۵' : ''].filter(Boolean).join(' · ') || (r.error || '—') };
       }),
+      graphEl: (
+        <BookingDoctorGraph
+          value={{ sections: f.sections || [], doctors: f.doctors || [], bookingIvrs: f.bookingIvrs || [], rootIvrId: f.rootIvrId || '' }}
+          onChange={g => setF(g)}
+          onTestDoctor={async doctorLocalId => {
+            this.setState({ bkgBusy: true, bkgTest: null });
+            try {
+              await persist();
+              const r = await api('/booking/test', { doctorLocalId }, 'POST');
+              this.setState({ bkgTest: r, bkgBusy: false });
+              this.toast(r.ok ? 'تست پزشک انجام شد' : ('تست ناموفق: ' + (r.error || '')));
+            } catch (e) { this.setState({ bkgTest: { ok: false, error: e.message }, bkgBusy: false }); this.toast(e.message); }
+          }}
+        />
+      ),
     } };
   }
 
