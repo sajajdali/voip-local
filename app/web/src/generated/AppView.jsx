@@ -9670,23 +9670,25 @@ export default function AppView({ vm }) {
                         </select>
                       </label>
                     </div>
-                    <div style={{display: "flex", flexDirection: "column", gap: "10px"}}>
-                      <div style={{display: "flex", justifyContent: "space-between", alignItems: "center"}}>
+                    <div className="cc-ivr-opts" style={{display: "flex", flexDirection: "column", gap: "10px"}}>
+                      <div style={{display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", flexWrap: "wrap"}}>
                         <span style={{fontWeight: "700", fontSize: "14px", color: "#0B2545"}}>{"گزینه‌های منو"}</span>
                         <button onClick={vm.vi?.addOpt} style={{display: "inline-flex", alignItems: "center", gap: "8px", border: "1px solid #D5DEEA", background: "#fff", color: "#0B2545", padding: "8px 15px", borderRadius: "12px", fontSize: "13px", fontWeight: "600", cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap", padding: "5px 12px", fontSize: "12px"}}>{"+ افزودن کلید"}</button>
                       </div>
                       {(vm.vi?.opts || []).map((o, __i11) => <React.Fragment key={__i11}>
-                        <div style={{display: "grid", gridTemplateColumns: "40px minmax(0,1fr) minmax(0,1.4fr) auto", gap: "12px", alignItems: "start"}}>
-                          <span style={{width: "40px", height: "40px", border: "1.5px solid #0B2545", color: "#0B2545", display: "grid", placeItems: "center", fontWeight: "700", fontSize: "16px", borderRadius: "10px"}}>{o?.k}</span>
-                          <input value={o?.label} onChange={o?.setLabel} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "9px 12px", background: "#F7F9FC", fontSize: "13px", color: "#16213A", outline: "none", fontFamily: "inherit", width: "100%", minWidth: "0"}} />
-                          {(o?.destEl) ? o.destEl : (
-                            <select value={o?.dest} onChange={o?.setDest} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "9px 12px", background: "#F7F9FC", fontSize: "13px", color: "#16213A", outline: "none", fontFamily: "inherit", width: "100%", minWidth: "0"}}>
-                              {(vm.vi?.dests || []).map((d, __i14) => <React.Fragment key={__i14}>
-                                <option value={d?.id}>{d?.label}</option>
-                              </React.Fragment>)}
-                            </select>
-                          )}
-                          <button onClick={o?.del} title="حذف" style={{border: "none", background: "none", color: "#B42318", fontSize: "15px", cursor: "pointer"}}>{"✕"}</button>
+                        <div className="cc-ivr-opt">
+                          <span className="cc-ivr-key" style={{width: "40px", height: "40px", border: "1.5px solid #0B2545", color: "#0B2545", display: "grid", placeItems: "center", fontWeight: "700", fontSize: "16px", borderRadius: "10px", flexShrink: 0}}>{o?.k}</span>
+                          <input className="cc-ivr-label" value={o?.label} onChange={o?.setLabel} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "9px 12px", background: "#F7F9FC", fontSize: "13px", color: "#16213A", outline: "none", fontFamily: "inherit", width: "100%", minWidth: "0"}} />
+                          <div className="cc-ivr-dest">
+                            {(o?.destEl) ? o.destEl : (
+                              <select value={o?.dest} onChange={o?.setDest} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "9px 12px", background: "#F7F9FC", fontSize: "13px", color: "#16213A", outline: "none", fontFamily: "inherit", width: "100%", minWidth: "0"}}>
+                                {(vm.vi?.dests || []).map((d, __i14) => <React.Fragment key={__i14}>
+                                  <option value={d?.id}>{d?.label}</option>
+                                </React.Fragment>)}
+                              </select>
+                            )}
+                          </div>
+                          <button className="cc-ivr-del" onClick={o?.del} title="حذف" style={{border: "none", background: "none", color: "#B42318", fontSize: "15px", cursor: "pointer", padding: "8px"}}>{"✕"}</button>
                         </div>
                       </React.Fragment>)}
                     </div>
