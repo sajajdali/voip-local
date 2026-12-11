@@ -391,7 +391,15 @@ export default function BookingDoctorGraph({ value, onChange, onTest }) {
   };
   const addPhysician = () => {
     const id = nid('phy_');
-    patch({ physicians: [...physicians, { id, label: physicians.length ? 'پزشک جدید' : 'دکتر زمانی', apiId: String(physicians.length ? physicians.length + 1 : 6) }] });
+    // Prefer 6 for the first physician (common Mata/Selak id); later ones get the next free numeric apiId.
+    const used = new Set(physicians.map((p) => String(p.apiId || '').trim()).filter(Boolean));
+    let apiId = physicians.length ? '' : '6';
+    if (!apiId || used.has(apiId)) {
+      let n = 1;
+      while (used.has(String(n))) n += 1;
+      apiId = String(n);
+    }
+    patch({ physicians: [...physicians, { id, label: physicians.length ? 'پزشک جدید' : 'دکتر زمانی', apiId }] });
     setSel({ kind: 'phy', id });
     setTab('physicians');
   };
