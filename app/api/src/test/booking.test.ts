@@ -4,7 +4,8 @@ import * as net from 'net';
 import { describe, it } from 'node:test';
 import {
   Answer, BOOKING_DEFAULTS, BookingApiError, BookingApiLike, BookingSettings, FlowCtx, FlowState, FreeTimes, MSG, Tracked,
-  applyDoctorIds, bookingGraphLayout, cleanBookingGraph, doctorApiIds,
+  applyDoctorIds, bookingGraphLayout, bookingTripleStatus, cleanBookingGraph, doctorApiIds,
+  listBookingTriples, catalogItemComplete,
   normalizeMobile, numberFa, parseDays, reminderCallFile, runBooking, runCancelNotice, runReminder, runTracking, sayCode, sayDate, sayMobile, stagesReached, stoppedAt, validNationalCode,
 } from '../booking';
 import { LOCAL_VOIP_BASE, localListDaysPayload, localizeBookingBaseUrl } from '../booking-local-voip';
@@ -542,6 +543,48 @@ describe('per-tenant doctor / IVR graph', () => {
     assert.equal(g.sections[0].label, 'جراحی');
     assert.equal(g.offices[0].label, 'مطب اصلی');
     assert.equal(g.physicians[0].label, 'دکتر زمانی');
+  });
+
+  it('marks physician×section×office ready only when all three have label+apiId', () => {
+    const g = sample();
+    assert.equal(catalogItemComplete(g.physicians[0]), true);
+    const ok = bookingTripleStatus({ ...BOOKING_DEFAULTS, ...g }, { physicianId: 'phy1', sectionId: 'sec1', officeId: 'off1' });
+    assert.equal(ok.ready, true);
+    assert.equal(ok.inPhoneBooking, true);
+    assert.equal(ok.apiDoctorId, '6');
+    assert.equal(ok.apiPlaceId, '2');
+    assert.equal(ok.apiKind, '1');
+
+    const bad = bookingTripleStatus({
+      ...BOOKING_DEFAULTS,
+      sections: [{ id: 'sec1', label: 'جراحی', apiId: '' }],
+      offices: g.offices,
+      physicians: g.physicians,
+      doctors: [],
+    }, { physicianId: 'phy1', sectionId: 'sec1', officeId: 'off1' });
+    assert.equal(bad.ready, false);
+    assert.ok(bad.reasons.some(r => /بخش/.test(r)));
+  });
+
+  it('lists ready triples for the phone-booking picker (destinations + catalog cartesian)', () => {
+    const g = cleanBookingGraph({
+      sections: [
+        { id: 'sec1', label: 'جراحی', apiId: '1' },
+        { id: 'sec2', label: 'ویزیت', apiId: '2' },
+      ],
+      offices: [{ id: 'off1', label: 'مطب اصلی', apiId: '2' }],
+      physicians: [{ id: 'phy1', label: 'دکتر زمانی', apiId: '6' }],
+      doctors: [{ id: 'docZ', name: 'جراحی دکتر زمانی', sectionId: 'sec1', officeId: 'off1', doctorId: 'phy1' }],
+    });
+    const ready = listBookingTriples(g, { readyOnly: true });
+    assert.equal(ready.length, 2); // existing dest + visit×office×zamani
+    assert.ok(ready.every(r => r.ready));
+    assert.ok(ready.some(r => r.destId === 'docZ' && r.inPhoneBooking));
+    assert.ok(ready.some(r => r.sectionId === 'sec2' && !r.inPhoneBooking));
+
+    const filtered = listBookingTriples(g, { readyOnly: true, sectionId: 'sec2' });
+    assert.equal(filtered.length, 1);
+    assert.equal(filtered[0].sectionLabel, 'ویزیت');
   });
 
   it('runtime booking walks the IVR then uses the doctor node ids for store', async () => {

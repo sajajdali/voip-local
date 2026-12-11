@@ -1074,6 +1074,14 @@ class LiveApp extends React.Component {
       hasTest: !!t, testOk: !!(t && t.ok), testBad: !!(t && !t.ok),
       testText: t ? (t.ok ? (t.count ? 'اتصال برقرار است · پزشک ' + fa(t.doctor) + ' · ' + fa(t.count) + ' زمان خالی در ' + fa(t.days) + ' روز · اولین‌ها: ' + t.times.join('، ') : 'اتصال برقرار است ولی زمان خالی نیست') + ' (' + fa(t.ms) + ' میلی‌ثانیه)' + (t.using ? ' · d=' + t.using.doctorId + ' o=' + t.using.placeId + ' s=' + t.using.kind : '') : t.error) : '',
       goIvr: () => this.setState({ page: 'vivr' }),
+      goReadyTriples: () => {
+        this.setState({ page: 'vbook', bkgFocusTab: 'ready', bkgFocusNonce: Date.now() }, () => {
+          setTimeout(() => {
+            const el = typeof document !== 'undefined' && (document.getElementById('bkg-ready-triples') || document.getElementById('bkg-booking-graph'));
+            if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }, 80);
+        });
+      },
       hasRecent: !!(d && d.recent.length), noRecent: !(d && d.recent.length),
       recent: (d ? d.recent : []).map(r => {
         const x = RES[r.result] || [r.result, '#EAEFF5', '#3A4A63'];
@@ -1084,6 +1092,15 @@ class LiveApp extends React.Component {
         <BookingDoctorGraph
           value={{ sections: f.sections || [], offices: f.offices || [], physicians: f.physicians || [], doctors: f.doctors || [], bookingIvrs: f.bookingIvrs || [], rootIvrId: f.rootIvrId || '' }}
           onChange={g => setF(g)}
+          focusTab={s.bkgFocusTab || 'ready'}
+          focusNonce={s.bkgFocusNonce || 0}
+          onApplyDefaults={(row) => {
+            if (!row?.ready) return;
+            setF({ doctorId: row.apiDoctorId, placeId: row.apiPlaceId, kind: row.apiKind });
+            this.toast('شناسه‌های پیش‌فرض اتصال: پزشک ' + row.apiDoctorId + ' · مطب ' + row.apiPlaceId + ' · بخش ' + row.apiKind);
+            const box = typeof document !== 'undefined' && document.getElementById('bkg-software-link');
+            if (box && box.scrollIntoView) box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }}
           onTest={async ({ scope, id }) => {
             await persist();
             const body =

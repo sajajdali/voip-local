@@ -8343,9 +8343,10 @@ export default function AppView({ vm }) {
               </div>
             </div>
             <div style={{display: "flex", flexWrap: "wrap", gap: "20px", alignItems: "flex-start"}}>
-              <div style={{background: "#fff", border: "1px solid #E3E8EF", borderRadius: "20px", padding: "20px", display: "flex", flexDirection: "column", gap: "14px", flex: "1 1 360px", minWidth: "0"}}>
-                <div style={{fontWeight: "700", fontSize: "15px"}}>{"اتصال به سامانه نوبت‌دهی"}</div>
-                <div style={{fontSize: "12px", color: "#9FB0C8", lineHeight: "1.7"}}>{"هر مستأجر سامانهٔ نوبت خودش را وصل می‌کند: آدرس دامنه، نام کاربری و رمزی که سامانه نوبت‌دهی در اختیار شما گذاشته است."}</div>
+              <div id="bkg-software-link" style={{background: "#fff", border: "1px solid #E3E8EF", borderRadius: "20px", padding: "20px", display: "flex", flexDirection: "column", gap: "14px", flex: "1 1 360px", minWidth: "0"}}>
+                <div style={{fontWeight: "700", fontSize: "15px"}}>{"اتصال به نرم‌افزار"}</div>
+                <div style={{fontSize: "12px", color: "#9FB0C8", lineHeight: "1.7"}}>{"سامانهٔ نوبت مستأجر: آدرس دامنه، نام کاربری و رمز. برای انتخاب پزشک/بخش/مطب آماده، از لینک زیر استفاده کنید تا شناسه اشتباه دستی وارد نشود."}</div>
+                <button onClick={vm.bk2?.goReadyTriples} style={{alignSelf: "flex-start", background: "#E3F2F1", border: "1px solid #C7E6E3", color: "#0A5C5B", padding: "10px 14px", borderRadius: "12px", fontSize: "13px", fontWeight: "800", cursor: "pointer", fontFamily: "inherit"}}>{"ترکیب‌های آماده برای نوبت تلفنی ←"}</button>
                 <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82"}}>
                   {"آدرس دامنه سامانه نوبت‌دهی (URL)"}
                   <input type="text" value={vm.bk2?.f?.baseUrl} onChange={vm.bk2?.set?.baseUrl} placeholder="https://example.com/api/v1/voip" style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "10px 12px", fontSize: "13px", outline: "none", background: "#fff", color: "#16213A", fontFamily: "inherit", width: "100%", direction: "ltr", textAlign: "left"}} />
