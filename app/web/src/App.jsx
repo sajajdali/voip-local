@@ -997,7 +997,7 @@ class LiveApp extends React.Component {
 
   bookingVals(s) {
     const d = s.bkgData, st = d ? d.status : null;
-    const f = s.bkgForm || { enabled: false, code: '*643', trackCode: '*644', baseUrl: '', user: '', pass: '', apiTimeout: 12, doctorId: '4', placeId: '1', kind: '1', askTreated: true, allowCancel: true, survey: true, surveyMaxSec: 30, digitTimeout: 6, retries: 3, backDest: '', fallback: '', reminders: false, remindRetries: 2, remindRetryMin: 60, remindRing: 60, sections: [], doctors: [], bookingIvrs: [], rootIvrId: '' };
+    const f = s.bkgForm || { enabled: false, code: '*643', trackCode: '*644', baseUrl: '', user: '', pass: '', apiTimeout: 12, doctorId: '4', placeId: '1', kind: '1', askTreated: true, allowCancel: true, survey: true, surveyMaxSec: 30, digitTimeout: 6, retries: 3, backDest: '', fallback: '', reminders: false, remindRetries: 2, remindRetryMin: 60, remindRing: 60, sections: [], offices: [], doctors: [], bookingIvrs: [], rootIvrId: '' };
     const setF = o => this.setState({ bkgForm: { ...f, ...o } });
     const NUM = ['apiTimeout', 'surveyMaxSec', 'digitTimeout', 'retries', 'remindRetries', 'remindRetryMin', 'remindRing'];
     const fa = n => (+n || 0).toLocaleString('fa-IR');
@@ -1060,7 +1060,7 @@ class LiveApp extends React.Component {
       }),
       graphEl: (
         <BookingDoctorGraph
-          value={{ sections: f.sections || [], doctors: f.doctors || [], bookingIvrs: f.bookingIvrs || [], rootIvrId: f.rootIvrId || '' }}
+          value={{ sections: f.sections || [], offices: f.offices || [], doctors: f.doctors || [], bookingIvrs: f.bookingIvrs || [], rootIvrId: f.rootIvrId || '' }}
           onChange={g => setF(g)}
           onTestDoctor={async doctorLocalId => {
             this.setState({ bkgBusy: true, bkgTest: null });

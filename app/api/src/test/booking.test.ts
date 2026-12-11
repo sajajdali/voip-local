@@ -416,7 +416,8 @@ describe('dialplan', () => {
 describe('per-tenant doctor / IVR graph', () => {
   const sample = () => cleanBookingGraph({
     sections: [{ id: 'sec1', label: 'جراحی', apiId: '1' }],
-    doctors: [{ id: 'docZ', name: 'دکتر زمانی', sectionId: 'sec1', officeId: '2', doctorId: '6' }],
+    offices: [{ id: 'off1', label: 'مطب اصلی', apiId: '2' }],
+    doctors: [{ id: 'docZ', name: 'دکتر زمانی', sectionId: 'sec1', officeId: 'off1', doctorId: '6' }],
     bookingIvrs: [
       { id: 'root', name: 'منوی اصلی نوبت', opts: [{ k: '1', label: 'زمانی', dest: 'doc:docZ' }, { k: '2', label: 'زیرمنو', dest: 'ivr:sub' }] },
       { id: 'sub', name: 'زیرمنو', opts: [{ k: '1', label: 'زمانی', dest: 'doc:docZ' }] },
@@ -426,6 +427,7 @@ describe('per-tenant doctor / IVR graph', () => {
 
   it('keeps section / office / doctor ids on the doctor node', () => {
     const g = sample();
+    assert.equal(g.offices[0].label, 'مطب اصلی');
     assert.deepEqual(doctorApiIds({ ...BOOKING_DEFAULTS, ...g }, 'docZ'), { doctorId: '6', placeId: '2', kind: '1', name: 'دکتر زمانی' });
     const s = applyDoctorIds({ ...BOOKING_DEFAULTS, ...g }, 'docZ');
     assert.equal(s.doctorId, '6');
@@ -437,19 +439,35 @@ describe('per-tenant doctor / IVR graph', () => {
     const lay = bookingGraphLayout({ ...BOOKING_DEFAULTS, ...sample() });
     assert.equal(lay.rootIvrId, 'root');
     assert.ok(lay.nodes.some(n => n.kind === 'ivr' && n.id === 'root'));
-    assert.ok(lay.nodes.some(n => n.kind === 'doc' && n.id === 'docZ'));
+    assert.ok(lay.nodes.some(n => n.kind === 'doc' && n.id === 'docZ' && n.officeLabel === 'مطب اصلی'));
     assert.ok(lay.edges.some(e => e.from === 'root' && e.to === 'docZ' && e.key === '1'));
+    // IVRs sit on the right of doctors (RTL flow)
+    const ivr = lay.nodes.find(n => n.id === 'root');
+    const doc = lay.nodes.find(n => n.id === 'docZ');
+    assert.ok(ivr.x > doc.x);
   });
 
   it('isolates junk destinations and drops unknown refs', () => {
     const g = cleanBookingGraph({
       sections: [{ id: 'sec1', label: 'A', apiId: '9' }],
-      doctors: [{ id: 'd1', name: 'D', sectionId: 'sec1', officeId: '2', doctorId: '6' }],
+      offices: [{ id: 'off1', label: 'مطب', apiId: '2' }],
+      doctors: [{ id: 'd1', name: 'D', sectionId: 'sec1', officeId: 'off1', doctorId: '6' }],
       bookingIvrs: [{ id: 'i1', name: 'M', opts: [{ k: '1', dest: 'doc:missing' }, { k: '2', dest: 'doc:d1' }, { k: 'x', dest: 'doc:d1' }] }],
       rootIvrId: 'nope',
     });
     assert.deepEqual(g.bookingIvrs[0].opts.map(o => o.dest), ['doc:d1']);
     assert.equal(g.rootIvrId, 'i1');
+  });
+
+  it('migrates legacy bare place_id office fields into the offices catalog', () => {
+    const g = cleanBookingGraph({
+      sections: [{ id: 'sec1', label: 'جراحی', apiId: '1' }],
+      doctors: [{ id: 'docZ', name: 'دکتر زمانی', sectionId: 'sec1', officeId: '2', doctorId: '6' }],
+    });
+    assert.equal(g.offices.length, 1);
+    assert.equal(g.offices[0].apiId, '2');
+    assert.equal(g.doctors[0].officeId, g.offices[0].id);
+    assert.equal(doctorApiIds({ ...BOOKING_DEFAULTS, ...g }, 'docZ')?.placeId, '2');
   });
 
   it('runtime booking walks the IVR then uses the doctor node ids for store', async () => {
