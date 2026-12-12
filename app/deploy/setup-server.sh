@@ -32,6 +32,12 @@ CLINIC_API_TOKEN=
 CLINIC_LOOKUP_PATH=/patients?mobile={phone}
 # Persian speech-to-text service (POST multipart file -> {text, confidence}). Empty = AI analysis pending.
 STT_URL=
+# SHSMS: tenants enter their own API key in Settings → پیامک (shared for SMS + AI STT).
+# Optional boot prefs only — do NOT put a platform-wide key for all tenants.
+# Office LAN (historical): http://192.168.88.254:18432 · Mac USB (not from .50 yet): http://192.168.1.2:18432
+SHSMS_BASE_URL=
+SHSMS_SINA_API_KEY=
+SHSMS_SINA_BASE_URL=
 ENV
   chmod 640 $ETC/api.env; chgrp asterisk $ETC/api.env
 fi
