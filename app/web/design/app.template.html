@@ -6988,20 +6988,23 @@
 <div style="font-weight:700;font-size:15px">تبدیل گفتار به متن</div>
 </div>
 <label style="display:flex;flex-direction:column;gap:4px;font-size:11px;color:#5B6B82">سرویس<sc-raw-select value="{{ ai2.f.sttProvider }}" sc-camel-on-change="{{ ai2.set.sttProvider }}" style="border:1px solid #E3E8EF;border-radius:10px;padding:9px 12px;font-size:13px;outline:none;background:#F7F9FC;color:#16213A;font-family:inherit;width:100%">
+<option value="shsms">SHSMS (پیش‌فرض · گفتار به متن فارسی)</option>
 <option value="openai">سازگار با OpenAI (Whisper و مشابه)</option>
 <option value="custom">سرویس اختصاصی (آدرس کامل)</option>
 <option value="none">خاموش</option>
 </sc-raw-select>
 </label>
-<label style="display:flex;flex-direction:column;gap:4px;font-size:11px;color:#5B6B82">{{ ai2.sttUrlLabel }}<input value="{{ ai2.f.sttUrl }}" sc-camel-on-change="{{ ai2.set.sttUrl }}" placeholder="https://api.openai.com/v1" style="border:1px solid #E3E8EF;border-radius:10px;padding:10px 12px;font-size:13px;outline:none;background:#fff;color:#16213A;font-family:inherit;width:100%;direction:ltr;text-align:left">
+<label style="display:flex;flex-direction:column;gap:4px;font-size:11px;color:#5B6B82">{{ ai2.sttUrlLabel }}<input value="{{ ai2.f.sttUrl }}" sc-camel-on-change="{{ ai2.set.sttUrl }}" placeholder="{{ ai2.sttUrlPh }}" style="border:1px solid #E3E8EF;border-radius:10px;padding:10px 12px;font-size:13px;outline:none;background:#fff;color:#16213A;font-family:inherit;width:100%;direction:ltr;text-align:left">
 </label>
-<label style="display:flex;flex-direction:column;gap:4px;font-size:11px;color:#5B6B82">کلید / توکن<input type="password" value="{{ ai2.f.sttKey }}" sc-camel-on-change="{{ ai2.set.sttKey }}" placeholder="{{ ai2.sttKeyPh }}" style="border:1px solid #E3E8EF;border-radius:10px;padding:10px 12px;font-size:13px;outline:none;background:#fff;color:#16213A;font-family:inherit;width:100%;direction:ltr;text-align:left">
+<label style="display:flex;flex-direction:column;gap:4px;font-size:11px;color:#5B6B82">{{ ai2.sttKeyLabel }}<input type="password" value="{{ ai2.f.sttKey }}" sc-camel-on-change="{{ ai2.set.sttKey }}" placeholder="{{ ai2.sttKeyPh }}" style="border:1px solid #E3E8EF;border-radius:10px;padding:10px 12px;font-size:13px;outline:none;background:#fff;color:#16213A;font-family:inherit;width:100%;direction:ltr;text-align:left">
 </label>
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-<label style="display:flex;flex-direction:column;gap:4px;font-size:11px;color:#5B6B82">مدل<input value="{{ ai2.f.sttModel }}" sc-camel-on-change="{{ ai2.set.sttModel }}" placeholder="gpt-transcribe" style="border:1px solid #E3E8EF;border-radius:10px;padding:10px 12px;font-size:13px;outline:none;background:#fff;color:#16213A;font-family:inherit;width:100%;direction:ltr;text-align:left">
+<label style="display:flex;flex-direction:column;gap:4px;font-size:11px;color:#5B6B82">مدل<input value="{{ ai2.f.sttModel }}" sc-camel-on-change="{{ ai2.set.sttModel }}" placeholder="{{ ai2.sttModelPh }}" style="border:1px solid #E3E8EF;border-radius:10px;padding:10px 12px;font-size:13px;outline:none;background:#fff;color:#16213A;font-family:inherit;width:100%;direction:ltr;text-align:left">
 </label>
+<sc-if value="{{ ai2.showSttLanguage }}">
 <label style="display:flex;flex-direction:column;gap:4px;font-size:11px;color:#5B6B82">زبان<input value="{{ ai2.f.sttLanguage }}" sc-camel-on-change="{{ ai2.set.sttLanguage }}" placeholder="fa" style="border:1px solid #E3E8EF;border-radius:10px;padding:10px 12px;font-size:13px;outline:none;background:#fff;color:#16213A;font-family:inherit;width:100%;direction:ltr;text-align:left">
 </label>
+</sc-if>
 </div>
 <sc-if value="{{ ai2.isSttOpenai }}">
 <div style="display:flex;gap:6px;flex-wrap:wrap">
@@ -7009,6 +7012,10 @@
 <button sc-camel-on-click="{{ m.pick }}" style="border:1px solid {{ m.bd }};background:{{ m.bg }};color:{{ m.fg }};padding:5px 10px;border-radius:999px;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit">{{ m.label }}</button>
 </sc-for>
 </div>
+</sc-if>
+<sc-if value="{{ ai2.isSttShsms }}">
+<label style="display:flex;flex-direction:column;gap:4px;font-size:11px;color:#5B6B82">دستور تبدیل (اختیاری)<textarea value="{{ ai2.f.sttPrompt }}" sc-camel-on-change="{{ ai2.set.sttPrompt }}" rows="2" placeholder="این فایل صوتی را به متن فارسی تبدیل کن" style="border:1px solid #E3E8EF;border-radius:10px;padding:10px 12px;font-size:13px;outline:none;background:#fff;color:#16213A;font-family:inherit;width:100%;resize:vertical;line-height:1.7"></textarea>
+</label>
 </sc-if>
 <div style="font-size:12px;color:#5B6B82;line-height:1.8">{{ ai2.sttHelp }}</div>
 </div>

@@ -637,7 +637,7 @@ class LiveApp extends React.Component {
         card('vblack', 'لیست سیاه', I.block, 'مسدود کردن شماره‌های مزاحم و تماس ناشناس', n(s.blist) + ' شماره مسدود', null, R),
       ] },
       { title: 'یکپارچه‌سازی', sub: 'اتصال به سرویس‌های بیرونی', items: [
-        card('vai', 'هوش مصنوعی', I.ai, 'تبدیل گفتار به متن و تحلیل خودکار پیام‌ها: مدل، آدرس و کلید', ai ? (ai.enabled ? 'فعال · ' + (ai.llmProvider === 'claude' ? 'Claude' : ai.llmProvider === 'openai' ? 'OpenAI-سازگار' : 'کلیدواژه‌ای') : 'غیرفعال') : '…', ai && ai.enabled ? ok : off, K),
+        card('vai', 'هوش مصنوعی', I.ai, 'تبدیل گفتار به متن و تحلیل خودکار پیام‌ها: مدل، آدرس و کلید', ai ? (ai.enabled ? 'فعال · STT ' + (ai.sttProvider === 'shsms' ? 'SHSMS' : ai.sttProvider === 'openai' ? 'OpenAI' : ai.sttProvider === 'custom' ? 'اختصاصی' : 'خاموش') + ' · ' + (ai.llmProvider === 'claude' ? 'Claude' : ai.llmProvider === 'openai' ? 'OpenAI-سازگار' : 'کلیدواژه‌ای') : 'غیرفعال') : '…', ai && ai.enabled ? ok : off, K),
         card('vbook', 'نوبت‌دهی تلفنی', I.clock, 'اتصال به سامانه نوبت‌دهی کلینیک: آدرس دامنه، نام کاربری و رمز؛ کلید ۲ منوی IVR', bkg ? (bkg.enabled ? 'فعال · کد ' + (bkg.code || '—') + (s.bkgData.status.listening ? '' : ' · سرویس متوقف') : 'غیرفعال') : '…', bkg && bkg.enabled ? (s.bkgData.status.listening ? ok : '#b42318') : off, G),
         card('vcrm', 'سامانه بیماران (نام تماس‌گیرنده)', I.user, 'نمایش نام بیمار روی گوشی و در پنل، از API سامانه بیماران کلینیک', crm ? (crm.enabled ? 'فعال · ' + (s.crmData.status.named || 0).toLocaleString('fa-IR') + ' نام' : 'غیرفعال') : '…', crm && crm.enabled ? ok : off, K),
         card('usage', 'مصرف توکن هوش مصنوعی', I.coin, 'توکن و هزینه دلاری هر روز، هر بخش و هر مدل؛ جدول قیمت', 'گزارش مصرف', null, K),
@@ -3603,7 +3603,7 @@ class LiveApp extends React.Component {
 
   aiSettingsVals(s) {
     const d = s.aiData;
-    const f = s.aiForm || { enabled: false, sttProvider: 'openai', sttUrl: '', sttKey: '', sttModel: 'gpt-transcribe', sttLanguage: 'fa', llmProvider: 'openai', llmUrl: 'https://api.openai.com/v1', llmKey: '', llmModel: 'gpt-6-luna', analyzeVoicemail: true, analyzeCalls: false, minSeconds: 3 };
+    const f = s.aiForm || { enabled: false, sttProvider: 'shsms', sttUrl: '', sttKey: '', sttModel: 'GPT-6-Luna', sttLanguage: 'fa', sttPrompt: 'این فایل صوتی را به متن فارسی تبدیل کن', llmProvider: 'openai', llmUrl: 'https://api.openai.com/v1', llmKey: '', llmModel: 'gpt-6-luna', analyzeVoicemail: true, analyzeCalls: false, minSeconds: 3 };
     const setF = o => this.setState({ aiForm: { ...f, ...o } });
     const tg = on => ({ bg: on ? '#8DC63F' : '#d9dad6', j: on ? 'flex-end' : 'flex-start' });
     const st = d ? d.status : null;
@@ -3636,18 +3636,43 @@ class LiveApp extends React.Component {
       catch (e) { this.toast(e.message); }
     };
     const isClaude = f.llmProvider === 'claude';
+    const isShsms = f.sttProvider === 'shsms';
+    const sttHelp = isShsms
+      ? 'پیش‌فرض Neuron: سرویس SHSMS روی شبکه محلی. آدرس پایه باید از سرور Neuron در دسترس باشد (مثلاً IP مک/LAN و پورت، نه 127.0.0.1 مگر SHSMS روی همین میزبان باشد). کلید با هدر X-API-Key ارسال می‌شود؛ مدل پیشنهادی GPT-6-Luna است. هر مستأجر می‌تواند آدرس و کلید خودش را تنظیم کند.'
+      : f.sttProvider === 'openai' ? 'پیشنهاد: gpt-transcribe (دقیق‌ترین مدل OpenAI برای فارسی). هر سرویسی که API تبدیل گفتار OpenAI را پشتیبانی کند (مثل OpenAI یا سرویس‌های واسط داخلی) قابل استفاده است؛ آدرس پایه معمولاً به /v1 ختم می‌شود.'
+      : f.sttProvider === 'custom' ? 'فایل با فیلد file و زبان با فیلد language ارسال می‌شود؛ پاسخ باید JSON شامل text (و در صورت امکان confidence) باشد.'
+      : 'بدون تبدیل گفتار، پیام‌ها تحلیل نمی‌شوند.';
     return { ai2: {
       f, onT: tg(f.enabled), onLabel: f.enabled ? 'فعال' : 'غیرفعال', tog: () => setF({ enabled: !f.enabled }),
       vmT: tg(f.analyzeVoicemail), togVm: () => setF({ analyzeVoicemail: !f.analyzeVoicemail }), callT: tg(f.analyzeCalls), togCall: () => setF({ analyzeCalls: !f.analyzeCalls }),
-      set: Object.fromEntries(['sttProvider', 'sttUrl', 'sttKey', 'sttModel', 'sttLanguage', 'llmUrl', 'llmKey', 'llmModel', 'minSeconds'].map(k => [k, e => setF({ [k]: e.target.value })]).concat([['llmProvider', e => {
-        const v = e.target.value; setF({ llmProvider: v, llmModel: v === 'claude' && !/^claude-/.test(f.llmModel) ? 'claude-haiku-5-5' : v === 'openai' && /^claude-/.test(f.llmModel) ? 'gpt-6-luna' : f.llmModel, llmUrl: v === 'openai' && !f.llmUrl ? 'https://api.openai.com/v1' : v === 'claude' && /api\.openai\.com/.test(f.llmUrl) ? '' : f.llmUrl });
-      }]])),
-      sttUrlLabel: f.sttProvider === 'custom' ? 'آدرس کامل سرویس (فایل صوتی با POST ارسال می‌شود)' : 'آدرس پایه API',
-      sttKeyPh: d && d.settings.hasSttKey ? 'ذخیره‌شده (' + d.settings.sttKeyHint + ')' : 'sk-…',
-      sttHelp: f.sttProvider === 'openai' ? 'پیشنهاد: gpt-transcribe (دقیق‌ترین مدل OpenAI برای فارسی). هر سرویسی که API تبدیل گفتار OpenAI را پشتیبانی کند (مثل OpenAI یا سرویس‌های واسط داخلی) قابل استفاده است؛ آدرس پایه معمولاً به /v1 ختم می‌شود.' : f.sttProvider === 'custom' ? 'فایل با فیلد file و زبان با فیلد language ارسال می‌شود؛ پاسخ باید JSON شامل text (و در صورت امکان confidence) باشد.' : 'بدون تبدیل گفتار، پیام‌ها تحلیل نمی‌شوند.',
+      set: Object.fromEntries(['sttUrl', 'sttKey', 'sttModel', 'sttLanguage', 'sttPrompt', 'llmUrl', 'llmKey', 'llmModel', 'minSeconds'].map(k => [k, e => setF({ [k]: e.target.value })]).concat([
+        ['sttProvider', e => {
+          const v = e.target.value;
+          const patch = { sttProvider: v };
+          if (v === 'shsms') {
+            if (!f.sttModel || /transcribe|whisper/i.test(f.sttModel)) patch.sttModel = 'GPT-6-Luna';
+            if (!f.sttPrompt) patch.sttPrompt = 'این فایل صوتی را به متن فارسی تبدیل کن';
+            if (/api\.openai\.com/i.test(f.sttUrl || '')) patch.sttUrl = '';
+          } else if (v === 'openai') {
+            if (!f.sttUrl || !f.sttUrl.trim()) patch.sttUrl = 'https://api.openai.com/v1';
+            if (!f.sttModel || f.sttModel === 'GPT-6-Luna') patch.sttModel = 'gpt-transcribe';
+          }
+          setF(patch);
+        }],
+        ['llmProvider', e => {
+          const v = e.target.value; setF({ llmProvider: v, llmModel: v === 'claude' && !/^claude-/.test(f.llmModel) ? 'claude-haiku-5-5' : v === 'openai' && /^claude-/.test(f.llmModel) ? 'gpt-6-luna' : f.llmModel, llmUrl: v === 'openai' && !f.llmUrl ? 'https://api.openai.com/v1' : v === 'claude' && /api\.openai\.com/.test(f.llmUrl) ? '' : f.llmUrl });
+        }],
+      ])),
+      sttUrlLabel: f.sttProvider === 'custom' ? 'آدرس کامل سرویس (فایل صوتی با POST ارسال می‌شود)' : isShsms ? 'آدرس پایه SHSMS (قابل دسترس از Neuron)' : 'آدرس پایه API',
+      sttUrlPh: isShsms ? 'http://192.168.x.x:18432' : 'https://api.openai.com/v1',
+      sttKeyLabel: isShsms ? 'کلید API (X-API-Key)' : 'کلید / توکن',
+      sttKeyPh: d && d.settings.hasSttKey ? 'ذخیره‌شده (' + d.settings.sttKeyHint + ')' : (isShsms ? 'کلید SHSMS…' : 'sk-…'),
+      sttModelPh: isShsms ? 'GPT-6-Luna' : 'gpt-transcribe',
+      sttHelp,
       isLlm: f.llmProvider !== 'keywords', isClaude,
       models: chips(isClaude ? CLAUDE_MODELS : OPENAI_MODELS, 'llmModel'),
-      isSttOpenai: f.sttProvider === 'openai', sttModels: chips(STT_MODELS, 'sttModel'),
+      isSttOpenai: f.sttProvider === 'openai', isSttShsms: isShsms, showSttLanguage: f.sttProvider !== 'shsms' && f.sttProvider !== 'none',
+      sttModels: chips(STT_MODELS, 'sttModel'),
       llmUrlLabel: isClaude ? 'آدرس API (اختیاری؛ خالی = آدرس رسمی Anthropic)' : 'آدرس پایه API',
       llmUrlPh: isClaude ? 'https://api.anthropic.com' : 'https://api.example.com/v1',
       llmKeyPh: d && d.settings.hasLlmKey ? 'ذخیره‌شده (' + d.settings.llmKeyHint + ')' : (isClaude ? 'sk-ant-…' : 'sk-…'),

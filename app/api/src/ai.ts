@@ -1,6 +1,6 @@
 // AI analysis of voicemails / recorded calls: speech-to-text, then classification of the Persian transcript.
-// Settings («تنظیمات ← هوش مصنوعی») live in ConfigEntry('ai').
-//   speech-to-text: OpenAI-compatible /audio/transcriptions, a custom HTTP endpoint, or off
+// Settings («تنظیمات ← هوش مصنوعی») live in ConfigEntry('ai') / TenantConfig('ai').
+//   speech-to-text: SHSMS (default), OpenAI-compatible /audio/transcriptions, a custom HTTP endpoint, or off
 //   analysis:       Claude (Anthropic SDK, structured JSON output), an OpenAI-compatible chat API, or built-in keywords
 import Anthropic from '@anthropic-ai/sdk';
 import { BadRequestException, Body, Controller, Get, Injectable, Logger, Post, Put, Param, OnModuleInit } from '@nestjs/common';
@@ -12,6 +12,10 @@ import { Bus } from './bus';
 import { BillingService } from './billing';
 import { UsageService, usageCtx, wavSeconds } from './usage';
 import { PrismaService } from './prisma.service';
+import {
+  SHSMS_DEFAULT_MODEL, SHSMS_DEFAULT_PROMPT, audioMimeAndName, parseShsmsTranscript, shsmsChatUrl, shsmsSttDefaults,
+} from './shsms';
+import { bootstrapShsmsFromEnv } from './shsms-bootstrap';
 
 export const CATEGORIES = [
   { id: 'postop', name: 'پیگیری بعد از جراحی', hint: 'درد، ورم، کبودی، بخیه، چسب یا آتل بینی، پانسمان، سؤال درباره دوره نقاهت بعد از عمل' },
@@ -50,13 +54,24 @@ const BOOKING_SURVEY_SCHEMA = {
 
 export interface AiSettings {
   enabled: boolean;
-  sttProvider: 'openai' | 'custom' | 'none'; sttUrl: string; sttKey: string; sttModel: string; sttLanguage: string;
+  sttProvider: 'shsms' | 'openai' | 'custom' | 'none';
+  sttUrl: string; sttKey: string; sttModel: string; sttLanguage: string;
+  /** SHSMS prompt override (Persian instruction sent with the audio attachment) */
+  sttPrompt?: string;
   llmProvider: 'claude' | 'openai' | 'keywords'; llmUrl: string; llmKey: string; llmModel: string;
   analyzeVoicemail: boolean; analyzeCalls: boolean; minSeconds: number;
   /** also transcribe the operator's own track (better speaker labels, twice the speech-to-text cost); default on */
   sttOpTrack?: boolean;
   /** set (never saved) while requests go through the central top-up server */
   billed?: boolean;
+}
+
+const STT_PROVIDERS = ['shsms', 'openai', 'custom', 'none'] as const;
+
+/** Providers that need an API key before transcription runs. */
+function sttKeyMissing(s: AiSettings): boolean {
+  if (s.sttProvider === 'none' || s.sttProvider === 'custom') return false;
+  return !s.sttKey;
 }
 
 /** A failed AI HTTP answer as one Persian line: the service's own message when it sends one (OpenAI style). */
@@ -75,7 +90,8 @@ function meteringHeaders(s: AiSettings): Record<string, string> {
 }
 const DEFAULTS: AiSettings = {
   enabled: false,
-  sttProvider: 'openai', sttUrl: 'https://api.openai.com/v1', sttKey: '', sttModel: 'gpt-transcribe', sttLanguage: 'fa',
+  ...shsmsSttDefaults(),
+  sttKey: '',
   llmProvider: 'openai', llmUrl: 'https://api.openai.com/v1', llmKey: '', llmModel: 'gpt-6-luna',
   analyzeVoicemail: true, analyzeCalls: false, minSeconds: 3,
 };
@@ -230,6 +246,7 @@ export class AiService implements OnModuleInit {
   /** The queue lives in memory: after a restart, put back what was waiting and clear what never will be analysed. */
   onModuleInit() {
     setTimeout(() => this.recover().catch(e => this.log.warn('recover: ' + e.message)), 15e3).unref();
+    setTimeout(() => bootstrapShsmsFromEnv(this.db).then(() => this.caches.clear()).catch(e => this.log.warn('shsms bootstrap: ' + e.message)), 5e3).unref();
   }
 
   private async recover() {
@@ -249,7 +266,8 @@ export class AiService implements OnModuleInit {
   async settings(tenantId?: string | null): Promise<AiSettings> {
     const k = scopeKey(tenantId);
     if (!this.caches.has(k)) {
-      const data = await readSetting(this.db, 'ai', tenantId);
+      // Tenants without their own copy inherit platform AI settings (SHSMS defaults when configured there).
+      const data = await readSetting(this.db, 'ai', tenantId, { fallbackPlatform: !!tenantId });
       this.caches.set(k, { ...DEFAULTS, ...((data as any) || {}) });
     }
     return this.caches.get(k)!;
@@ -264,10 +282,15 @@ export class AiService implements OnModuleInit {
   async save(b: any, me: Me) {
     const cur = await this.settings(me.tenantId);
     const url = (v: any, d: string) => { const u = String(v ?? d).trim().replace(/\/+$/, ''); if (u && !/^https?:\/\/\S+$/i.test(u)) throw new BadRequestException('آدرس باید با http:// یا https:// شروع شود'); return u; };
+    const provider = (STT_PROVIDERS as readonly string[]).includes(b.sttProvider) ? b.sttProvider : cur.sttProvider;
+    const defaultModel = provider === 'shsms' ? SHSMS_DEFAULT_MODEL : provider === 'openai' ? 'gpt-transcribe' : 'whisper-1';
     const next: AiSettings = {
       enabled: !!(b.enabled ?? cur.enabled),
-      sttProvider: ['openai', 'custom', 'none'].includes(b.sttProvider) ? b.sttProvider : cur.sttProvider,
-      sttUrl: url(b.sttUrl, cur.sttUrl), sttModel: String(b.sttModel ?? cur.sttModel).trim() || 'whisper-1', sttLanguage: String(b.sttLanguage ?? cur.sttLanguage).trim() || 'fa',
+      sttProvider: provider,
+      sttUrl: url(b.sttUrl, cur.sttUrl),
+      sttModel: String(b.sttModel ?? cur.sttModel).trim() || defaultModel,
+      sttLanguage: String(b.sttLanguage ?? cur.sttLanguage).trim() || 'fa',
+      sttPrompt: String(b.sttPrompt ?? cur.sttPrompt ?? SHSMS_DEFAULT_PROMPT).trim() || SHSMS_DEFAULT_PROMPT,
       sttKey: typeof b.sttKey === 'string' && b.sttKey.trim() ? b.sttKey.trim() : cur.sttKey,
       llmProvider: ['claude', 'openai', 'keywords'].includes(b.llmProvider) ? b.llmProvider : cur.llmProvider,
       llmUrl: url(b.llmUrl, cur.llmUrl), llmModel: String(b.llmModel ?? cur.llmModel).trim(),
@@ -281,8 +304,11 @@ export class AiService implements OnModuleInit {
     if (next.llmProvider !== 'keywords' && !next.llmModel) throw new BadRequestException('نام مدل تحلیل را وارد کنید');
     if (next.llmProvider === 'openai' && !next.llmUrl) throw new BadRequestException('آدرس سرویس تحلیل را وارد کنید');
     if (next.sttProvider !== 'none' && !next.sttUrl) throw new BadRequestException('آدرس سرویس تبدیل گفتار را وارد کنید');
+    if (next.sttProvider === 'shsms' && !next.sttKey) throw new BadRequestException('کلید API سرویس SHSMS را وارد کنید');
     await writeSetting(this.db, 'ai', next as any, me);
-    this.caches.set(scopeKey(me.tenantId), next);
+    // Platform save clears tenant caches that may have inherited the previous platform row.
+    if (!me.tenantId) this.caches.clear();
+    else this.caches.set(scopeKey(me.tenantId), next);
     const { sttKey, llmKey, ...safe } = next;
     await this.db.auditLog.create({ data: { userId: me.id, userName: me.name, action: 'ai.save', target: 'ai', detail: { ...safe, sttKeyChanged: !!b.sttKey, llmKeyChanged: !!b.llmKey } as any } });
     return this.publicView(next);
@@ -291,6 +317,8 @@ export class AiService implements OnModuleInit {
   // ---------------- speech-to-text
   async transcribe(file: string, s: AiSettings): Promise<{ text: string; conf: number | null }> {
     if (s.sttProvider === 'none') throw new Error('سرویس تبدیل گفتار به متن خاموش است');
+    if (s.sttProvider === 'shsms') return this.transcribeShsms(file, s);
+
     const fd = new FormData();
     const audio = fs.readFileSync(file);
     fd.append('file', new Blob([audio], { type: 'audio/wav' }), 'audio.wav');
@@ -327,6 +355,31 @@ export class AiService implements OnModuleInit {
       const lp = d.logprobs.map((x: any) => x.logprob).filter((x: any) => typeof x === 'number');
       if (lp.length) conf = Math.round(Math.exp(lp.reduce((a: number, b: number) => a + b, 0) / lp.length) * 100);
     }
+    return { text, conf };
+  }
+
+  /** SHSMS: multipart chat with audio attachment → Persian transcript. */
+  private async transcribeShsms(file: string, s: AiSettings): Promise<{ text: string; conf: number | null }> {
+    if (!s.sttKey) throw new Error('کلید API سرویس SHSMS وارد نشده است');
+    const url = shsmsChatUrl(s.sttUrl);
+    if (!url) throw new Error('آدرس پایه SHSMS وارد نشده است');
+    const audio = fs.readFileSync(file);
+    const { mime, name } = audioMimeAndName(file);
+    const fd = new FormData();
+    fd.append('model', (s.sttModel || SHSMS_DEFAULT_MODEL).trim() || SHSMS_DEFAULT_MODEL);
+    fd.append('prompt', (s.sttPrompt || SHSMS_DEFAULT_PROMPT).trim() || SHSMS_DEFAULT_PROMPT);
+    fd.append('max_tokens', '512');
+    fd.append('attachments[]', new Blob([audio], { type: mime }), name);
+    const headers: Record<string, string> = { Accept: 'application/json', 'X-API-Key': s.sttKey };
+    const r = await fetch(url, { method: 'POST', headers, body: fd, signal: AbortSignal.timeout(300e3) });
+    if (!r.ok) throw await upstreamError('سرویس تبدیل گفتار SHSMS', r);
+    const d: any = await r.json().catch(() => ({}));
+    const text = parseShsmsTranscript(d);
+    this.usage.record({
+      kind: 'stt', model: s.sttModel || SHSMS_DEFAULT_MODEL, seconds: wavSeconds(audio),
+      inTok: d.usage?.input_tokens ?? d.usage?.prompt_tokens, outTok: d.usage?.output_tokens ?? d.usage?.completion_tokens,
+    });
+    let conf: number | null = typeof d.confidence === 'number' ? Math.round(d.confidence <= 1 ? d.confidence * 100 : d.confidence) : null;
     return { text, conf };
   }
 
@@ -384,9 +437,17 @@ export class AiService implements OnModuleInit {
   private async billed(s: AiSettings): Promise<AiSettings | null> {
     const r = await this.billing.route();
     if (!r) return null;
+    // Configured SHSMS / custom STT stay on their own endpoint (not the dollar top-up OpenAI proxy).
+    // Unconfigured SHSMS defaults still ride the top-up path when billing is on.
+    const keepStt = s.sttProvider === 'none'
+      || s.sttProvider === 'custom'
+      || (s.sttProvider === 'shsms' && !!s.sttUrl && !!s.sttKey);
     return {
       ...s, billed: true,
-      sttProvider: s.sttProvider === 'none' ? 'none' : 'openai', sttUrl: r.base, sttKey: r.key, sttModel: s.sttProvider === 'openai' && s.sttModel ? s.sttModel : 'gpt-transcribe',
+      sttProvider: keepStt ? s.sttProvider : 'openai',
+      sttUrl: keepStt ? s.sttUrl : r.base,
+      sttKey: keepStt ? s.sttKey : r.key,
+      sttModel: keepStt ? s.sttModel : (s.sttProvider === 'openai' && s.sttModel ? s.sttModel : 'gpt-transcribe'),
       llmProvider: s.llmProvider === 'keywords' ? 'keywords' : 'openai', llmUrl: r.base, llmKey: r.key, llmModel: s.llmProvider === 'openai' && s.llmModel ? s.llmModel : 'gpt-6-luna',
     };
   }
@@ -396,7 +457,7 @@ export class AiService implements OnModuleInit {
     const s = await this.settings(tenantId);
     const b = await this.billed(s);
     if (b) return b;
-    if (s.sttProvider === 'none' || s.sttKey || s.sttProvider === 'custom') return s;
+    if (s.sttProvider === 'none' || s.sttProvider === 'shsms' || s.sttProvider === 'custom' || s.sttKey) return s;
     const agent = await readSetting(this.db, 'aiagent', tenantId);
     const key = String((agent as any)?.openaiKey || '');
     return key ? { ...s, sttProvider: 'openai', sttUrl: 'https://api.openai.com/v1', sttKey: key, sttModel: s.sttModel || 'gpt-transcribe' } : s;
@@ -494,7 +555,7 @@ export class AiService implements OnModuleInit {
   transcribeSurvey(id: string) {
     usageCtx.run({ feature: 'survey', callId: id }, async () => {
       const s = await this.effectiveStt();
-      if (!s.enabled || s.sttProvider === 'none' || (!s.sttKey && s.sttProvider === 'openai')) return;
+      if (!s.enabled || s.sttProvider === 'none' || sttKeyMissing(s)) return;
       const c = await this.db.call.findUnique({ where: { id } });
       const sv: any = c?.survey;
       if (!sv?.rec) return;
@@ -509,7 +570,7 @@ export class AiService implements OnModuleInit {
   bookingSurvey(file: string, score: number) {
     return usageCtx.run({ feature: 'booking_survey' }, async () => {
       const st = await this.effectiveStt();
-      if (!st.enabled || st.sttProvider === 'none' || (!st.sttKey && st.sttProvider === 'openai')) throw new Error('سرویس تبدیل گفتار به متن (تنظیمات هوش مصنوعی) روشن یا تنظیم نشده است');
+      if (!st.enabled || st.sttProvider === 'none' || sttKeyMissing(st)) throw new Error('سرویس تبدیل گفتار به متن (تنظیمات هوش مصنوعی) روشن یا تنظیم نشده است');
       const { text, conf } = await this.transcribe(file, st);
       if (!text.trim()) return { text: '', conf, ai: null };
       const llm = await this.effectiveLlm();
