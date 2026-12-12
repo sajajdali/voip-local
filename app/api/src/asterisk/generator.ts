@@ -816,19 +816,21 @@ function dialplan(cfg: VoipConfig, opts: { hookUrl: string; hookSecret: string }
     }
   }
   // Owned desk short-code → real inbound (AstDB cctestcode/<code>=owner ext; cctestdid/cctestcid per owner).
-  // Only digits (_X.); *88 / *77 stay in cc-internal-ext. Non-owners fall through to normal short dial.
+  // Only digits (_X.); *88 / *77 stay in cc-internal-ext.
+  // Non-match must Goto(cc-internal-rest) — NOT cc-internal-ext alone — so outbound includes still run
+  // (_X. always matches first in cc-internal; a hard Goto to ext-only drops mobile dials).
   X('cc-inbound-test', [
     'exten => _X.,1,GotoIf($[${DB_EXISTS(cctestcode/${EXTEN})}]?own)',
-    ' same => n,Goto(cc-internal-ext,${EXTEN},1)',
+    ' same => n,Goto(cc-internal-rest,${EXTEN},1)',
     ' same => n(own),GotoIf($["${DB(cctestcode/${EXTEN})}"="${FILTER(0-9,${CALLERID(num)})}"]?run)',
-    ' same => n,Goto(cc-internal-ext,${EXTEN},1)',
+    ' same => n,Goto(cc-internal-rest,${EXTEN},1)',
     ' same => n(run),NoOp(inbound test code ${EXTEN})',
     ' same => n,Set(CC_TESTCID=${DB(cctestcid/${FILTER(0-9,${CALLERID(num)})})})',
     ' same => n,Set(__CC_DID=${DB(cctestdid/${FILTER(0-9,${CALLERID(num)})})})',
     ' same => n,GotoIf($["${CC_DID}"=""]?nodid)',
     ' same => n,ExecIf($["${CC_TESTCID}"!=""]?Set(CALLERID(num)=${CC_TESTCID}))',
     ' same => n,Goto(cc-inbound,s,1)',
-    ' same => n(nodid),Goto(cc-internal-ext,${EXTEN},1)',
+    ' same => n(nodid),Goto(cc-internal-rest,${EXTEN},1)',
   ]);
   X('cc-internal-ext', [
     ...shortDial,
@@ -948,8 +950,11 @@ function dialplan(cfg: VoipConfig, opts: { hookUrl: string; hookSecret: string }
     pushOutPattern(L2, r, { cliExpr: lineNum || '', denyOtherTenants: true });
     if (L2.length) { X(`cc-out-${sid(r.id)}`, L2); internal.push(`include => cc-out-${sid(r.id)}`); }
   }
+  // Rest = short dial + outbound (no inbound-test). Shared by dialout/AMI and inbound-test fallthrough.
+  const rest = internal.length > 1 ? internal.slice(1) : ['exten => _X.,1,NoOp(no outbound route)', ' same => n,Congestion(5)'];
+  X('cc-internal-rest', rest);
   X('cc-internal', internal);
-  X('cc-dialout-routes', internal.length > 1 ? internal.slice(1) : ['exten => _X.,1,NoOp(no outbound route)', ' same => n,Congestion(5)']);
+  X('cc-dialout-routes', rest);
   return L.join('\n');
 }
 

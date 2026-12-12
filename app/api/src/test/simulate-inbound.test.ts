@@ -85,10 +85,15 @@ describe('dialplan short-code inbound test (dial 23)', () => {
     assert.match(text, /DB_EXISTS\(cctestcode\/\$\{EXTEN\}\)/);
     assert.match(text, /DB\(cctestdid\/\$\{FILTER\(0-9,\$\{CALLERID\(num\)\}\)\}/);
     assert.match(text, /Goto\(cc-inbound,s,1\)/);
-    // non-owners / missing setup fall through to normal short dial
-    assert.match(text, /Goto\(cc-internal-ext,\$\{EXTEN\},1\)/);
-    const iTest = text.indexOf('include => cc-inbound-test');
-    const iExt = text.indexOf('include => cc-internal-ext');
-    assert.ok(iTest >= 0 && iExt > iTest, 'cc-inbound-test must be included before cc-internal-ext');
+    // non-owners / missing setup → rest context (short dial + outbound), not ext-only
+    assert.match(text, /Goto\(cc-internal-rest,\$\{EXTEN\},1\)/);
+    assert.match(text, /\[cc-internal-rest\]/);
+    assert.doesNotMatch(text, /Goto\(cc-internal-ext,\$\{EXTEN\},1\)/);
+    const iInternal = text.indexOf('[cc-internal]');
+    assert.ok(iInternal >= 0, 'cc-internal context present');
+    const internalBlock = text.slice(iInternal, iInternal + 400);
+    const iTest = internalBlock.indexOf('include => cc-inbound-test');
+    const iExt = internalBlock.indexOf('include => cc-internal-ext');
+    assert.ok(iTest >= 0 && iExt > iTest, 'cc-inbound-test must be included before cc-internal-ext in cc-internal');
   });
 });
