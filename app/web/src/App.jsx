@@ -641,7 +641,7 @@ class LiveApp extends React.Component {
         card('vbook', 'نوبت‌دهی تلفنی', I.clock, 'اتصال به سامانه نوبت‌دهی کلینیک: آدرس دامنه، نام کاربری و رمز؛ کلید ۲ منوی IVR', bkg ? (bkg.enabled ? 'فعال · کد ' + (bkg.code || '—') + (s.bkgData.status.listening ? '' : ' · سرویس متوقف') : 'غیرفعال') : '…', bkg && bkg.enabled ? (s.bkgData.status.listening ? ok : '#b42318') : off, G),
         card('vcrm', 'سامانه بیماران (نام تماس‌گیرنده)', I.user, 'نمایش نام بیمار روی گوشی و در پنل، از API سامانه بیماران کلینیک', crm ? (crm.enabled ? 'فعال · ' + (s.crmData.status.named || 0).toLocaleString('fa-IR') + ' نام' : 'غیرفعال') : '…', crm && crm.enabled ? ok : off, K),
         card('usage', 'مصرف توکن هوش مصنوعی', I.coin, 'توکن و هزینه دلاری هر روز، هر بخش و هر مدل؛ جدول قیمت', 'گزارش مصرف', null, K),
-        card('vsms', 'پیامک', I.chat, 'کلید حساب SHSMS (یک‌بار) + دکمه‌های پیامک روی تماس‌ها؛ همان کلید برای هوش مصنوعی/SHSMS', (s.smsBtns && s.smsBtns.enabled) ? (s.smsBtns.dryRun ? 'حالت آزمایشی' : 'فعال') + ' · ' + s.smsBtns.buttons.length + ' دکمه' : 'غیرفعال', s.smsBtns && s.smsBtns.enabled ? ok : off, K),
+        card('vsms', 'پیامک', I.chat, 'کلید SHSMS مشترک و دکمه‌های پیامک روی تماس‌ها', (s.smsBtns && s.smsBtns.enabled) ? (s.smsBtns.dryRun ? 'حالت آزمایشی' : 'فعال') + ' · ' + s.smsBtns.buttons.length + ' دکمه' : 'غیرفعال', s.smsBtns && s.smsBtns.enabled ? ok : off, K),
         card('vapi', 'ارسال تماس‌ها (API)', I.code, 'ارسال اطلاعات هر تماس بعد از پایان به آدرس دلخواه', wh ? (wh.enabled ? 'فعال' : 'غیرفعال') : '…', wh && wh.enabled ? ok : off, K),
       ] },
       { title: 'حساب و شماره‌ها', sub: 'شماره‌های اختصاصی این مستأجر', items: [
@@ -2955,10 +2955,22 @@ class LiveApp extends React.Component {
       dryT: tg(f.dryRun), togDry: () => put({ dryRun: !f.dryRun }), dryRun: f.dryRun,
       status: !f.enabled ? 'پیامک خاموش است؛ دکمه‌های پیامک در تماس‌ها نمایش داده نمی‌شوند.' : f.dryRun ? 'حالت آزمایشی: دکمه‌ها کار می‌کنند و ثبت می‌شوند ولی هیچ پیامکی واقعاً ارسال نمی‌شود.' : 'فعال: با زدن هر دکمه، پیامک واقعی از پنل SHSMS ارسال می‌شود.',
       statusBg: !f.enabled ? '#f2f3ef' : f.dryRun ? '#fcf3e0' : '#eef5e3', statusFg: !f.enabled ? '#55585c' : f.dryRun ? '#8a5a00' : '#3d6a0c',
-      tokenHint: d.hasToken ? 'کلید ذخیره‌شده (' + d.tokenHint + ')؛ برای تغییر، کلید جدید را وارد کنید' : 'کلید API حساب SHSMS خودتان', token: s.smsToken || '', setToken: e => this.setState({ smsToken: e.target.value }),
+      keyStatus: d.hasToken
+        ? ('کلید ذخیره شده (' + d.tokenHint + '). برای تعویض، کلید جدید را بنویسید و ذخیره کنید.')
+        : 'کلیدی ذخیره نشده — کلید API همین مستأجر را از پنل SHSMS وارد کنید.',
+      keyStatusBg: d.hasToken ? '#eef5e3' : '#fcf3e0', keyStatusFg: d.hasToken ? '#3d6a0c' : '#8a5a00',
+      tokenHint: d.hasToken ? 'کلید جدید (اختیاری)' : 'کلید API حساب SHSMS', token: s.smsToken || '', setToken: e => this.setState({ smsToken: e.target.value }),
       timeout: f.timeoutSec, setTimeout: e => put({ timeoutSec: Math.min(30, Math.max(5, parseInt(e.target.value, 10) || 15)) }),
       balance: s.smsBal == null ? '' : s.smsBal, hasBalance: s.smsBal != null, pkg: s.smsPkg || '', hasPkg: !!s.smsPkg, balBusy: !!s.smsBalBusy, balText: s.smsBalBusy ? 'در حال استعلام…' : 'استعلام اعتبار',
-      checkBalance: async () => { this.setState({ smsBalBusy: true }); try { const r = await api('/sms/budget'); this.setState({ smsBal: fa(r.balance) + ' تومان', smsPkg: [r.package, r.endAt ? 'تا ' + fa(r.endAt) : ''].filter(Boolean).join(' · ') + (r.packageOk ? '' : ' · بسته غیرفعال'), smsBalBusy: false }); } catch (e) { this.setState({ smsBalBusy: false }); this.toast(e.message); } },
+      checkBalance: async () => {
+        if (!d.hasToken && !(s.smsToken || '').trim()) { this.toast('ابتدا کلید SHSMS را وارد و ذخیره کنید'); return; }
+        this.setState({ smsBalBusy: true });
+        try {
+          if ((s.smsToken || '').trim() && dirty) { this.toast('ابتدا تنظیمات را ذخیره کنید، بعد استعلام بگیرید'); this.setState({ smsBalBusy: false }); return; }
+          const r = await api('/sms/budget');
+          this.setState({ smsBal: fa(r.balance) + ' تومان', smsPkg: [r.package, r.endAt ? 'تا ' + fa(r.endAt) : ''].filter(Boolean).join(' · ') + (r.packageOk ? '' : ' · بسته غیرفعال'), smsBalBusy: false });
+        } catch (e) { this.setState({ smsBalBusy: false }); this.toast(e.message); }
+      },
       vars: VARS, preview: bar,
       templates: f.templates.map((t, i) => ({
         n: fa(i + 1), title: t.title, template: t.template, on: t.on, onT: tg(t.on), tog: () => putT(i, { on: !t.on }),
@@ -2980,8 +2992,17 @@ class LiveApp extends React.Component {
       })),
       addTemplate: () => put({ templates: [...f.templates, { id: 't' + Date.now().toString(36), title: 'پیامک جدید', icon: 'chat', template: '', on: true, params: [{ kind: 'var', v: 'name' }] }] }), canAdd: f.templates.length < 20,
       save: async () => {
-        try { const r = await api('/sms/settings', { ...f, ...(s.smsToken ? { token: s.smsToken } : {}) }, 'PUT'); this.setState({ smsSet: r, smsEdit: JSON.parse(JSON.stringify({ enabled: r.enabled, dryRun: r.dryRun, timeoutSec: r.timeoutSec, templates: r.templates })), smsToken: '' }); this.loadSmsButtons(); this.toast('تنظیمات پیامک ذخیره شد'); }
-        catch (e) { this.toast(e.message); }
+        const token = (s.smsToken || '').trim();
+        if (f.enabled && !f.dryRun && !d.hasToken && !token) {
+          this.toast('برای ارسال واقعی، کلید SHSMS را وارد کنید یا حالت آزمایشی را روشن بگذارید');
+          return;
+        }
+        try {
+          const r = await api('/sms/settings', { ...f, ...(token ? { token } : {}) }, 'PUT');
+          this.setState({ smsSet: r, smsEdit: JSON.parse(JSON.stringify({ enabled: r.enabled, dryRun: r.dryRun, timeoutSec: r.timeoutSec, templates: r.templates })), smsToken: '' });
+          this.loadSmsButtons();
+          this.toast(token || d.hasToken ? 'تنظیمات پیامک ذخیره شد' : 'تنظیمات پیامک ذخیره شد (کلید هنوز وارد نشده)');
+        } catch (e) { this.toast(e.message); }
       },
       reset: () => this.loadSmsSettings(),
     } };
@@ -3626,7 +3647,29 @@ class LiveApp extends React.Component {
       if (tr.sttError) result.push({ k: 'خطای تبدیل گفتار', v: tr.sttError, c: '#b42318' });
     }
     const persist = async () => { const r = await api('/ai', f, 'PUT'); this.setState(x => ({ aiData: { ...(x.aiData || {}), settings: r }, aiForm: { ...f, sttKey: '', llmKey: '' } })); return r; };
+    const isClaude = f.llmProvider === 'claude';
+    const isShsms = f.sttProvider === 'shsms';
+    const hasSharedKey = !!(d && d.settings && d.settings.hasShsmsAccountKey);
+    const keyHint = (d && d.settings && (d.settings.sttKeyHint || d.settings.shsmsAccountKeyHint)) || '';
+    const sttHelp = isShsms
+      ? 'آدرس پایه باید از سرور Neuron در دسترس باشد (مثلاً http://192.168.88.254:18432 روی شبکه دفتر). از 127.0.0.1 استفاده نکنید مگر SHSMS روی همین میزبان باشد. کلید API فقط در تنظیمات پیامک ذخیره می‌شود.'
+      : f.sttProvider === 'openai' ? 'پیشنهاد: gpt-transcribe (دقیق‌ترین مدل OpenAI برای فارسی). هر سرویسی که API تبدیل گفتار OpenAI را پشتیبانی کند قابل استفاده است؛ آدرس پایه معمولاً به /v1 ختم می‌شود.'
+      : f.sttProvider === 'custom' ? 'فایل با فیلد file و زبان با فیلد language ارسال می‌شود؛ پاسخ باید JSON شامل text (و در صورت امکان confidence) باشد.'
+      : 'بدون تبدیل گفتار، پیام‌ها تحلیل نمی‌شوند.';
+    const goSmsSettings = () => {
+      this.setState({ page: 'vsms', mOpen: false, voipOpen: false }, () => {
+        try { history.replaceState(null, '', '#vsms'); window.scrollTo(0, 0); } catch (e) { /* ignore */ }
+      });
+    };
+    const requireSharedKey = () => {
+      if (!isShsms || hasSharedKey) return false;
+      this.toast('ابتدا کلید SHSMS را در تنظیمات پیامک وارد کنید');
+      goSmsSettings();
+      return true;
+    };
     const runTest = async stt => {
+      if (requireSharedKey()) return;
+      if (isShsms && !(f.sttUrl || '').trim()) { this.toast('آدرس پایه SHSMS را وارد کنید'); return; }
       this.setState({ aiBusy: stt ? 'در حال تبدیل گفتار و تحلیل…' : 'در حال تحلیل متن…', aiTest: null });
       try { await persist(); const r = await api('/ai/test', { text: s.aiSample || undefined, stt }); this.setState({ aiTest: r, aiBusy: '' }); }
       catch (e) { this.setState({ aiBusy: '', aiTest: { analysisError: e.message } }); }
@@ -3635,14 +3678,6 @@ class LiveApp extends React.Component {
       try { const r = await api('/ai/requeue', { days: 7, failed }); this.toast(r.queued + ' مورد به صف تحلیل اضافه شد'); setTimeout(() => this.loadAi(), 3000); }
       catch (e) { this.toast(e.message); }
     };
-    const isClaude = f.llmProvider === 'claude';
-    const isShsms = f.sttProvider === 'shsms';
-    const hasSharedKey = !!(d && d.settings && d.settings.hasShsmsAccountKey);
-    const sttHelp = isShsms
-      ? 'سرویس پیش‌فرض: SHSMS. کلید API را در تنظیمات پیامک یک‌بار وارد کنید (همان کلید برای پیامک تماس‌ها و STT). اینجا فقط آدرس پایهٔ قابل‌دسترس از Neuron و مدل را تنظیم کنید — نه ۱۲۷.۰.۰.۱؛ دفتر معمولاً http://192.168.88.254:18432.'
-      : f.sttProvider === 'openai' ? 'پیشنهاد: gpt-transcribe (دقیق‌ترین مدل OpenAI برای فارسی). هر سرویسی که API تبدیل گفتار OpenAI را پشتیبانی کند (مثل OpenAI یا سرویس‌های واسط داخلی) قابل استفاده است؛ آدرس پایه معمولاً به /v1 ختم می‌شود.'
-      : f.sttProvider === 'custom' ? 'فایل با فیلد file و زبان با فیلد language ارسال می‌شود؛ پاسخ باید JSON شامل text (و در صورت امکان confidence) باشد.'
-      : 'بدون تبدیل گفتار، پیام‌ها تحلیل نمی‌شوند.';
     return { ai2: {
       f, onT: tg(f.enabled), onLabel: f.enabled ? 'فعال' : 'غیرفعال', tog: () => setF({ enabled: !f.enabled }),
       vmT: tg(f.analyzeVoicemail), togVm: () => setF({ analyzeVoicemail: !f.analyzeVoicemail }), callT: tg(f.analyzeCalls), togCall: () => setF({ analyzeCalls: !f.analyzeCalls }),
@@ -3665,16 +3700,18 @@ class LiveApp extends React.Component {
           const v = e.target.value; setF({ llmProvider: v, llmModel: v === 'claude' && !/^claude-/.test(f.llmModel) ? 'claude-haiku-5-5' : v === 'openai' && /^claude-/.test(f.llmModel) ? 'gpt-6-luna' : f.llmModel, llmUrl: v === 'openai' && !f.llmUrl ? 'https://api.openai.com/v1' : v === 'claude' && /api\.openai\.com/.test(f.llmUrl) ? '' : f.llmUrl });
         }],
       ])),
-      sttUrlLabel: f.sttProvider === 'custom' ? 'آدرس کامل سرویس (فایل صوتی با POST ارسال می‌شود)' : isShsms ? 'آدرس پایه SHSMS (قابل دسترس از Neuron)' : 'آدرس پایه API',
+      sttUrlLabel: f.sttProvider === 'custom' ? 'آدرس کامل سرویس (فایل صوتی با POST ارسال می‌شود)' : isShsms ? 'آدرس پایه SHSMS' : 'آدرس پایه API',
       sttUrlPh: isShsms ? 'http://192.168.88.254:18432' : 'https://api.openai.com/v1',
       sttKeyLabel: 'کلید / توکن',
       sttKeyPh: d && d.settings.hasSttKey ? 'ذخیره‌شده (' + d.settings.sttKeyHint + ')' : 'sk-…',
       sttModelPh: isShsms ? 'GPT-6-Luna' : 'gpt-transcribe',
       sttHelp,
+      shsmsKeyOk: isShsms && hasSharedKey,
+      shsmsKeyMissing: isShsms && !hasSharedKey,
       shsmsKeyStatus: hasSharedKey
-        ? ('کلید حساب SHSMS از تنظیمات پیامک خوانده می‌شود (' + (d.settings.sttKeyHint || d.settings.shsmsAccountKeyHint || 'ذخیره‌شده') + ').')
-        : 'هنوز کلیدی ذخیره نشده — در تنظیمات پیامک کلید API حساب SHSMS خودتان را یک‌بار وارد کنید.',
-      goSmsSettings: () => this.setState({ page: 'vsms' }),
+        ? ('کلید SHSMS از تنظیمات پیامک متصل است' + (keyHint ? ' (' + keyHint + ')' : '') + '.')
+        : 'کلید SHSMS ذخیره نشده. یک‌بار در تنظیمات پیامک وارد کنید؛ همان کلید برای پیامک و تبدیل گفتار استفاده می‌شود.',
+      goSmsSettings,
       showSttKeyField: !isShsms && f.sttProvider !== 'none',
       isLlm: f.llmProvider !== 'keywords', isClaude,
       models: chips(isClaude ? CLAUDE_MODELS : OPENAI_MODELS, 'llmModel'),
@@ -3686,7 +3723,12 @@ class LiveApp extends React.Component {
       llmHelp: isClaude ? 'پیشنهاد: Claude Haiku 5.5 (ارزان). اگر مدل به دلیل سیاست‌های ایمنی از پاسخ خودداری کند، درخواست خودکار با مدل جایگزین پیشنهادی Anthropic تکرار می‌شود.' : f.llmProvider === 'openai' ? 'پیشنهاد: GPT-6 Luna (ارزان و برای خلاصه و دسته‌بندی کافی). هر سرویس سازگار با API گفتگوی OpenAI که خروجی JSON پشتیبانی کند هم قابل استفاده است.' : 'دسته‌بندی ساده با کلیدواژه‌های فارسی؛ دقت کمتر، بدون هزینه و بدون ارسال داده به بیرون.',
       sample: s.aiSample != null ? s.aiSample : 'سلام وقت بخیر، هفته پیش عمل بینی کردم و از دیشب ورم و درد دارم، لطفاً هرچه زودتر با من تماس بگیرید.',
       setSample: e => this.setState({ aiSample: e.target.value }),
-      save: async () => { try { const r = await persist(); this.toast(r.enabled ? 'تنظیمات هوش مصنوعی ذخیره شد؛ تحلیل خودکار فعال است' : 'تنظیمات ذخیره شد (تحلیل خودکار خاموش است)'); } catch (e) { this.toast('ذخیره ناموفق بود: ' + e.message); } },
+      save: async () => {
+        if (requireSharedKey()) return;
+        if (isShsms && !(f.sttUrl || '').trim()) { this.toast('آدرس پایه SHSMS را وارد کنید'); return; }
+        try { const r = await persist(); this.toast(r.enabled ? 'تنظیمات هوش مصنوعی ذخیره شد؛ تحلیل خودکار فعال است' : 'تنظیمات ذخیره شد (تحلیل خودکار خاموش است)'); }
+        catch (e) { this.toast('ذخیره ناموفق بود: ' + e.message); }
+      },
       testLlm: () => runTest(false), testStt: () => runTest(true), testBusy: s.aiBusy || '',
       hasResult: result.length > 0, result,
       kpis: [

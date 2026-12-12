@@ -73,7 +73,7 @@ export class SmsService {
       token: typeof b.token === 'string' && b.token.trim() ? b.token.trim() : b.clearToken ? '' : cur.token,
       templates: tpls,
     };
-    if (next.enabled && !next.dryRun && !next.token) throw new BadRequestException('برای ارسال واقعی، توکن API پنل پیامک را وارد کنید (یا حالت آزمایشی را روشن بگذارید)');
+    if (next.enabled && !next.dryRun && !next.token) throw new BadRequestException('برای ارسال واقعی، کلید SHSMS را وارد کنید یا حالت آزمایشی را روشن بگذارید');
     await writeSetting(this.db, 'sms', next as any, me);
     this.caches.set(scopeKey(me.tenantId), next);
     const { token, ...safe } = next;
@@ -85,9 +85,9 @@ export class SmsService {
   /** Account credit (`data.ballance`, spelled with two l's by the service); null = unknown, 0 is a real value. */
   async budget(tenantId?: string | null) {
     const s = await this.settings(tenantId);
-    if (!s.token) throw new BadRequestException('توکن API پنل پیامک وارد نشده است');
+    if (!s.token) throw new BadRequestException('کلید SHSMS وارد نشده است');
     const r = await fetch(BASE + '/budget', { headers: { Authorization: 'Bearer ' + s.token, Accept: 'application/json' }, signal: AbortSignal.timeout(10000) });
-    if (r.status === 401 || r.status === 403) throw new BadRequestException('توکن پنل پیامک پذیرفته نشد');
+    if (r.status === 401 || r.status === 403) throw new BadRequestException('کلید SHSMS پذیرفته نشد');
     const d: any = await r.json().catch(() => null);
     if (r.status !== 200 || !d || d.status !== true || !d.data || !('ballance' in d.data)) throw new BadRequestException('پاسخ نامعتبر از پنل پیامک (' + r.status + ')');
     // the service sends the credit already formatted («5,116,271»), plus the package and its end date

@@ -289,7 +289,7 @@ export class AiService implements OnModuleInit {
     return {
       ...rest,
       hasSttKey: s.sttProvider === 'shsms' ? account.hasKey : !!sttKey,
-      sttKeyHint: s.sttProvider === 'shsms' ? (account.hasKey ? '••••' + account.keyHint.replace(/^…/, '') : '') : hint(sttKey),
+      sttKeyHint: s.sttProvider === 'shsms' ? (account.hasKey ? account.keyHint : '') : hint(sttKey),
       hasLlmKey: !!llmKey, llmKeyHint: hint(llmKey),
       hasShsmsAccountKey: account.hasKey,
       shsmsAccountKeyHint: account.keyHint,
@@ -326,7 +326,7 @@ export class AiService implements OnModuleInit {
     if (next.sttProvider !== 'none' && !next.sttUrl) throw new BadRequestException('آدرس سرویس تبدیل گفتار را وارد کنید');
     if (next.sttProvider === 'shsms') {
       const accountKey = await readShsmsAccountKey(this.db, me.tenantId);
-      if (!accountKey) throw new BadRequestException('ابتدا کلید SHSMS را در تنظیمات پیامک یک‌بار وارد کنید (همان کلید برای پیامک، تماس‌ها و هوش مصنوعی)');
+      if (!accountKey) throw new BadRequestException('کلید SHSMS در تنظیمات پیامک ذخیره نشده است');
     } else if (next.sttProvider === 'openai' && !next.sttKey) {
       // allow empty — may fall back to aiagent key at runtime
     }

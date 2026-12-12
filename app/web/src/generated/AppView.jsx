@@ -4828,7 +4828,7 @@ export default function AppView({ vm }) {
                   <div style={{display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "11px", fontWeight: "700", color: "#0A5C5B", background: "#E3F2F1", border: "1px solid #C7E6E3", padding: "3px 11px", borderRadius: "999px", marginBottom: "8px", whiteSpace: "nowrap", width: "max-content", maxWidth: "100%"}}>{"تنظیمات"}</div>
                   <h1 style={{margin: "0", fontFamily: "'Noto Kufi Arabic',sans-serif", fontSize: "22px", fontWeight: "700", color: "#0B2545", lineHeight: "1.55"}}>{"پیامک"}</h1>
                   <div style={{fontSize: "13px", color: "#5B6B82", marginTop: "2px", maxWidth: "760px", lineHeight: "1.9"}}>
-                    {"هر مستأجر در SHSMS ثبت‌نام می‌کند و کلید API خودش را می‌گیرد. همان کلید را اینجا یک‌بار وارد کنید تا برای پیامک‌های تماس‌ها و (اگر در هوش مصنوعی سرویس SHSMS انتخاب شود) تبدیل گفتار به متن استفاده شود. هر قالب برای هر تماس فقط یک بار ارسال می‌شود."}
+                    {"کلید API حساب SHSMS را اینجا یک‌بار وارد کنید؛ برای پیامک تماس‌ها و تبدیل گفتار (سرویس SHSMS در هوش مصنوعی) مشترک است. هر قالب برای هر تماس فقط یک بار ارسال می‌شود."}
                   </div>
                 </div>
                 <div style={{display: "flex", gap: "8px"}}>
@@ -4862,20 +4862,21 @@ export default function AppView({ vm }) {
                   <div style={{background: vm.sm?.statusBg, color: vm.sm?.statusFg, borderRadius: "12px", padding: "10px 14px", fontSize: "13px", lineHeight: "1.8", fontWeight: "600"}}>{vm.sm?.status}</div>
                 </div>
                 <div style={{background: "#fff", border: "1px solid #E3E8EF", borderRadius: "16px", padding: "20px", display: "flex", flexDirection: "column", gap: "12px", boxShadow: "0 1px 2px rgba(11,37,69,.04),0 14px 34px -20px rgba(11,37,69,.22)"}}>
-                  <div style={{fontWeight: "700", fontSize: "15px"}}>{"کلید حساب SHSMS (یک‌بار برای همه)"}</div>
-                  <div style={{fontSize: "12px", color: "#5B6B82", lineHeight: "1.8"}}>
-                    {"همین کلید برای پیامک، دکمه‌های پیامک روی تماس‌ها، و تبدیل گفتار وقتی در «هوش مصنوعی» سرویس SHSMS را انتخاب کنید استفاده می‌شود. هر مستأجر کلید خودش را از پنل SHSMS می‌گیرد — کلید مشترک پلتفرم لازم نیست."}
+                  <div style={{fontWeight: "700", fontSize: "15px"}}>{"کلید SHSMS"}</div>
+                  <div style={{fontSize: "12px", color: "#5B6B82", lineHeight: "1.8", marginTop: "-4px"}}>
+                    {"یک کلید برای پیامک تماس‌ها و تبدیل گفتار هوش مصنوعی. از پنل SHSMS همین مستأجر بگیرید."}
                   </div>
+                  <div style={{background: vm.sm?.keyStatusBg, color: vm.sm?.keyStatusFg, borderRadius: "12px", padding: "10px 14px", fontSize: "13px", lineHeight: "1.8", fontWeight: "600"}}>{vm.sm?.keyStatus}</div>
                   <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82"}}>
-                    {"کلید API حساب شما"}
-                    <input type="password" autoComplete="off" value={vm.sm?.token} onChange={vm.sm?.setToken} placeholder={vm.sm?.tokenHint} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "9px 11px", fontSize: "13px", outline: "none", background: "#fff", color: "#16213A", fontFamily: "inherit", width: "100%", direction: "ltr"}} />
+                    {"کلید API"}
+                    <input type="password" autoComplete="off" value={vm.sm?.token} onChange={vm.sm?.setToken} placeholder={vm.sm?.tokenHint} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "9px 11px", fontSize: "13px", outline: "none", background: "#fff", color: "#16213A", fontFamily: "inherit", width: "100%", direction: "ltr", textAlign: "left", boxSizing: "border-box"}} />
                   </label>
                   <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82"}}>
-                    {"حداکثر زمان انتظار برای پاسخ پیامک (ثانیه)"}
-                    <input type="number" min="5" max="30" value={vm.sm?.timeout} onChange={vm.sm?.setTimeout} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "9px 11px", fontSize: "13px", outline: "none", background: "#fff", color: "#16213A", fontFamily: "inherit", width: "100%"}} />
+                    {"مهلت پاسخ پیامک (ثانیه)"}
+                    <input type="number" min="5" max="30" value={vm.sm?.timeout} onChange={vm.sm?.setTimeout} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "9px 11px", fontSize: "13px", outline: "none", background: "#fff", color: "#16213A", fontFamily: "inherit", width: "100%", boxSizing: "border-box"}} />
                   </label>
                   <div style={{display: "flex", alignItems: "center", gap: "10px", background: "#F7F9FC", borderRadius: "12px", padding: "10px 12px"}}>
-                    <div style={{flex: "1", fontSize: "12px", color: "#3A4A63"}}>
+                    <div style={{flex: "1", fontSize: "12px", color: "#3A4A63", minWidth: "0"}}>
                       {"اعتبار حساب"}
                       {(vm.sm?.hasBalance) ? (<>
                         <div style={{fontSize: "20px", fontWeight: "800", color: "#16213A", marginTop: "2px"}}>{vm.sm?.balance}</div>
@@ -4884,10 +4885,10 @@ export default function AppView({ vm }) {
                         <div style={{fontSize: "11px", color: "#5B6B82", marginTop: "2px"}}>{vm.sm?.pkg}</div>
                       </>) : null}
                     </div>
-                    <button onClick={vm.sm?.checkBalance} style={{border: "1px solid #E3E8EF", background: "#fff", color: "#3A4A63", padding: "8px 12px", borderRadius: "10px", fontSize: "12px", fontWeight: "700", cursor: "pointer", fontFamily: "inherit"}}>{vm.sm?.balText}</button>
+                    <button onClick={vm.sm?.checkBalance} style={{border: "1px solid #E3E8EF", background: "#fff", color: "#3A4A63", padding: "8px 12px", borderRadius: "10px", fontSize: "12px", fontWeight: "700", cursor: "pointer", fontFamily: "inherit", flexShrink: "0"}}>{vm.sm?.balText}</button>
                   </div>
                   <div style={{fontSize: "11px", color: "#7A889C", lineHeight: "1.8"}}>
-                    {"پیامک: shsms.ir/api/v1/sendms (Bearer) · هوش مصنوعی/STT: همان کلید با X-API-Key روی آدرس پایهٔ قابل‌دسترس از Neuron. کلید فقط روی سرور می‌ماند؛ برای تغییر، کلید جدید را وارد و «ذخیره تنظیمات» را بزنید."}
+                    {"کلید فقط روی سرور می‌ماند و در هوش مصنوعی دوباره وارد نمی‌شود. برای تعویض، کلید جدید را بنویسید و ذخیره کنید."}
                   </div>
                 </div>
               </div>
@@ -8271,7 +8272,7 @@ export default function AppView({ vm }) {
                 <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82"}}>
                   {"سرویس"}
                   <select value={vm.ai2?.f?.sttProvider} onChange={vm.ai2?.set?.sttProvider} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "9px 12px", fontSize: "13px", outline: "none", background: "#F7F9FC", color: "#16213A", fontFamily: "inherit", width: "100%"}}>
-                    <option value="shsms">{"SHSMS (پیش‌فرض · گفتار به متن فارسی)"}</option>
+                    <option value="shsms">{"SHSMS (پیش‌فرض)"}</option>
                     <option value="openai">{"سازگار با OpenAI (Whisper و مشابه)"}</option>
                     <option value="custom">{"سرویس اختصاصی (آدرس کامل)"}</option>
                     <option value="none">{"خاموش"}</option>
@@ -8279,30 +8280,35 @@ export default function AppView({ vm }) {
                 </label>
                 <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82"}}>
                   {vm.ai2?.sttUrlLabel}
-                  <input value={vm.ai2?.f?.sttUrl} onChange={vm.ai2?.set?.sttUrl} placeholder={vm.ai2?.sttUrlPh} title="از Neuron باید باز شود؛ دفتر: 192.168.88.254:18432 · مک فعلی USB: 192.168.1.2:18432 (فعلاً از .50 دیده نمی‌شود)" style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "10px 12px", fontSize: "13px", outline: "none", background: "#fff", color: "#16213A", fontFamily: "inherit", width: "100%", direction: "ltr", textAlign: "left"}} />
+                  <input value={vm.ai2?.f?.sttUrl} onChange={vm.ai2?.set?.sttUrl} placeholder={vm.ai2?.sttUrlPh} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "10px 12px", fontSize: "13px", outline: "none", background: "#fff", color: "#16213A", fontFamily: "inherit", width: "100%", direction: "ltr", textAlign: "left", boxSizing: "border-box"}} />
                 </label>
-                {(vm.ai2?.isSttShsms) ? (<>
-                  <div style={{background: "#F7F9FC", border: "1px solid #E3E8EF", borderRadius: "12px", padding: "12px 14px", display: "flex", flexDirection: "column", gap: "8px"}}>
-                    <div style={{fontSize: "13px", fontWeight: "700", color: "#16213A"}}>{"کلید SHSMS"}</div>
-                    <div style={{fontSize: "12px", color: "#5B6B82", lineHeight: "1.8"}}>{vm.ai2?.shsmsKeyStatus}</div>
-                    <button onClick={vm.ai2?.goSmsSettings} style={{alignSelf: "flex-start", border: "1px solid #E3E8EF", background: "#fff", color: "#0A5C5B", padding: "8px 12px", borderRadius: "10px", fontSize: "12px", fontWeight: "700", cursor: "pointer", fontFamily: "inherit"}}>{"رفتن به تنظیمات پیامک / کلید SHSMS"}</button>
+                {(vm.ai2?.shsmsKeyOk) ? (<>
+                  <div style={{background: "#eef5e3", color: "#3d6a0c", borderRadius: "12px", padding: "10px 14px", fontSize: "13px", lineHeight: "1.8", fontWeight: "600", display: "flex", flexWrap: "wrap", gap: "10px", alignItems: "center", justifyContent: "space-between"}}>
+                    <span style={{minWidth: "0", flex: "1 1 160px"}}>{vm.ai2?.shsmsKeyStatus}</span>
+                    <button type="button" onClick={vm.ai2?.goSmsSettings} style={{border: "1px solid #cfe3b8", background: "#fff", color: "#3d6a0c", padding: "7px 12px", borderRadius: "10px", fontSize: "12px", fontWeight: "700", cursor: "pointer", fontFamily: "inherit", flexShrink: "0"}}>{"تغییر کلید"}</button>
+                  </div>
+                </>) : null}
+                {(vm.ai2?.shsmsKeyMissing) ? (<>
+                  <div style={{background: "#fcf3e0", color: "#8a5a00", borderRadius: "12px", padding: "10px 14px", fontSize: "13px", lineHeight: "1.8", fontWeight: "600", display: "flex", flexDirection: "column", gap: "10px"}}>
+                    <div>{vm.ai2?.shsmsKeyStatus}</div>
+                    <button type="button" onClick={vm.ai2?.goSmsSettings} style={{alignSelf: "flex-start", border: "1px solid #e8d4a8", background: "#fff", color: "#8a5a00", padding: "8px 12px", borderRadius: "10px", fontSize: "12px", fontWeight: "700", cursor: "pointer", fontFamily: "inherit"}}>{"رفتن به تنظیمات پیامک"}</button>
                   </div>
                 </>) : null}
                 {(vm.ai2?.showSttKeyField) ? (<>
                   <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82"}}>
                     {vm.ai2?.sttKeyLabel}
-                    <input type="password" value={vm.ai2?.f?.sttKey} onChange={vm.ai2?.set?.sttKey} placeholder={vm.ai2?.sttKeyPh} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "10px 12px", fontSize: "13px", outline: "none", background: "#fff", color: "#16213A", fontFamily: "inherit", width: "100%", direction: "ltr", textAlign: "left"}} />
+                    <input type="password" value={vm.ai2?.f?.sttKey} onChange={vm.ai2?.set?.sttKey} placeholder={vm.ai2?.sttKeyPh} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "10px 12px", fontSize: "13px", outline: "none", background: "#fff", color: "#16213A", fontFamily: "inherit", width: "100%", direction: "ltr", textAlign: "left", boxSizing: "border-box"}} />
                   </label>
                 </>) : null}
-                <div style={{display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px"}}>
+                <div style={{display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(140px,1fr))", gap: "10px"}}>
                   <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82"}}>
                     {"مدل"}
-                    <input value={vm.ai2?.f?.sttModel} onChange={vm.ai2?.set?.sttModel} placeholder={vm.ai2?.sttModelPh} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "10px 12px", fontSize: "13px", outline: "none", background: "#fff", color: "#16213A", fontFamily: "inherit", width: "100%", direction: "ltr", textAlign: "left"}} />
+                    <input value={vm.ai2?.f?.sttModel} onChange={vm.ai2?.set?.sttModel} placeholder={vm.ai2?.sttModelPh} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "10px 12px", fontSize: "13px", outline: "none", background: "#fff", color: "#16213A", fontFamily: "inherit", width: "100%", direction: "ltr", textAlign: "left", boxSizing: "border-box"}} />
                   </label>
                   {(vm.ai2?.showSttLanguage) ? (<>
                     <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82"}}>
                       {"زبان"}
-                      <input value={vm.ai2?.f?.sttLanguage} onChange={vm.ai2?.set?.sttLanguage} placeholder="fa" style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "10px 12px", fontSize: "13px", outline: "none", background: "#fff", color: "#16213A", fontFamily: "inherit", width: "100%", direction: "ltr", textAlign: "left"}} />
+                      <input value={vm.ai2?.f?.sttLanguage} onChange={vm.ai2?.set?.sttLanguage} placeholder="fa" style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "10px 12px", fontSize: "13px", outline: "none", background: "#fff", color: "#16213A", fontFamily: "inherit", width: "100%", direction: "ltr", textAlign: "left", boxSizing: "border-box"}} />
                     </label>
                   </>) : null}
                 </div>
