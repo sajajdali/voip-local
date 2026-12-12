@@ -8241,161 +8241,223 @@ export default function AppView({ vm }) {
                   <span style={{width: "18px", height: "18px", borderRadius: "50%", background: "#fff", boxShadow: "0 1px 3px rgba(0,0,0,.25)"}} />
                 </button>
               </div>
-              <div style={{display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(240px,1fr))", gap: "12px"}}>
-                <div style={{display: "flex", alignItems: "center", gap: "12px", border: "1px solid #E3E8EF", borderRadius: "14px", padding: "12px 14px"}}>
-                  <div style={{flex: "1", fontSize: "13px", fontWeight: "700"}}>{"پیام‌های صوتی"}</div>
-                  <button onClick={vm.ai2?.togVm} style={{width: "42px", height: "24px", borderRadius: "99px", border: "none", background: vm.ai2?.vmT?.bg, display: "flex", justifyContent: vm.ai2?.vmT?.j, alignItems: "center", padding: "3px", cursor: "pointer", flexShrink: "0"}}>
-                    <span style={{width: "18px", height: "18px", borderRadius: "50%", background: "#fff", boxShadow: "0 1px 3px rgba(0,0,0,.25)"}} />
-                  </button>
-                </div>
-                <div style={{display: "flex", alignItems: "center", gap: "12px", border: "1px solid #E3E8EF", borderRadius: "14px", padding: "12px 14px"}}>
-                  <div style={{flex: "1"}}>
-                    <div style={{fontSize: "13px", fontWeight: "700"}}>{"مکالمه‌های ضبط‌شده"}</div>
-                    <div style={{fontSize: "11px", color: "#7A889C", marginTop: "2px"}}>{"هزینه پردازش بیشتر"}</div>
+              {(vm.ai2?.showAiProviders) ? (<>
+                <div style={{display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(240px,1fr))", gap: "12px"}}>
+                  <div style={{display: "flex", alignItems: "center", gap: "12px", border: "1px solid #E3E8EF", borderRadius: "14px", padding: "12px 14px"}}>
+                    <div style={{flex: "1", fontSize: "13px", fontWeight: "700"}}>{"پیام‌های صوتی"}</div>
+                    <button onClick={vm.ai2?.togVm} style={{width: "42px", height: "24px", borderRadius: "99px", border: "none", background: vm.ai2?.vmT?.bg, display: "flex", justifyContent: vm.ai2?.vmT?.j, alignItems: "center", padding: "3px", cursor: "pointer", flexShrink: "0"}}>
+                      <span style={{width: "18px", height: "18px", borderRadius: "50%", background: "#fff", boxShadow: "0 1px 3px rgba(0,0,0,.25)"}} />
+                    </button>
                   </div>
-                  <button onClick={vm.ai2?.togCall} style={{width: "42px", height: "24px", borderRadius: "99px", border: "none", background: vm.ai2?.callT?.bg, display: "flex", justifyContent: vm.ai2?.callT?.j, alignItems: "center", padding: "3px", cursor: "pointer", flexShrink: "0"}}>
-                    <span style={{width: "18px", height: "18px", borderRadius: "50%", background: "#fff", boxShadow: "0 1px 3px rgba(0,0,0,.25)"}} />
-                  </button>
+                  <div style={{display: "flex", alignItems: "center", gap: "12px", border: "1px solid #E3E8EF", borderRadius: "14px", padding: "12px 14px"}}>
+                    <div style={{flex: "1"}}>
+                      <div style={{fontSize: "13px", fontWeight: "700"}}>{"مکالمه‌های ضبط‌شده"}</div>
+                      <div style={{fontSize: "11px", color: "#7A889C", marginTop: "2px"}}>{"هزینه پردازش بیشتر"}</div>
+                    </div>
+                    <button onClick={vm.ai2?.togCall} style={{width: "42px", height: "24px", borderRadius: "99px", border: "none", background: vm.ai2?.callT?.bg, display: "flex", justifyContent: vm.ai2?.callT?.j, alignItems: "center", padding: "3px", cursor: "pointer", flexShrink: "0"}}>
+                      <span style={{width: "18px", height: "18px", borderRadius: "50%", background: "#fff", boxShadow: "0 1px 3px rgba(0,0,0,.25)"}} />
+                    </button>
+                  </div>
+                  <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82"}}>
+                    {"حداقل مدت فایل برای تحلیل (ثانیه)"}
+                    <input type="number" value={vm.ai2?.f?.minSeconds} onChange={vm.ai2?.set?.minSeconds} placeholder="" style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "9px 12px", fontSize: "13px", outline: "none", background: "#F7F9FC", color: "#16213A", fontFamily: "inherit", width: "100%"}} />
+                  </label>
                 </div>
-                <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82"}}>
-                  {"حداقل مدت فایل برای تحلیل (ثانیه)"}
-                  <input type="number" value={vm.ai2?.f?.minSeconds} onChange={vm.ai2?.set?.minSeconds} placeholder="" style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "9px 12px", fontSize: "13px", outline: "none", background: "#F7F9FC", color: "#16213A", fontFamily: "inherit", width: "100%"}} />
-                </label>
-              </div>
+              </>) : null}
+              {(vm.ai2?.hideAiProviders) ? (<>
+                <div style={{fontSize: "12px", color: "#5B6B82", lineHeight: "1.8", background: "#F7F9FC", borderRadius: "12px", padding: "10px 14px"}}>
+                  {"تحلیل خودکار خاموش است؛ تبدیل گفتار و تنظیمات مدل نمایش داده نمی‌شوند و روی تماس‌های جدید اجرا نمی‌شوند."}
+                </div>
+              </>) : null}
             </div>
-            <div style={{display: "flex", flexWrap: "wrap", gap: "20px", alignItems: "flex-start"}}>
-              <div style={{background: "#fff", border: "1px solid #E3E8EF", borderRadius: "20px", padding: "20px", display: "flex", flexDirection: "column", gap: "14px", flex: "1 1 340px", minWidth: "0"}}>
-                <div style={{display: "flex", alignItems: "center", gap: "10px"}}>
-                  <span style={{width: "32px", height: "32px", borderRadius: "10px", background: "#E2ECFA", color: "#1D4E89", display: "grid", placeItems: "center", fontWeight: "800"}}>{"۱"}</span>
-                  <div style={{fontWeight: "700", fontSize: "15px"}}>{"تبدیل گفتار به متن"}</div>
-                </div>
-                <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82"}}>
-                  {"سرویس"}
-                  <select value={vm.ai2?.f?.sttProvider} onChange={vm.ai2?.set?.sttProvider} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "9px 12px", fontSize: "13px", outline: "none", background: "#F7F9FC", color: "#16213A", fontFamily: "inherit", width: "100%"}}>
-                    <option value="shsms">{"SHSMS (پیش‌فرض)"}</option>
-                    <option value="openai">{"سازگار با OpenAI (Whisper و مشابه)"}</option>
-                    <option value="custom">{"سرویس اختصاصی (آدرس کامل)"}</option>
-                    <option value="none">{"خاموش"}</option>
-                  </select>
-                </label>
-                <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82"}}>
-                  {vm.ai2?.sttUrlLabel}
-                  <input value={vm.ai2?.f?.sttUrl} onChange={vm.ai2?.set?.sttUrl} placeholder={vm.ai2?.sttUrlPh} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "10px 12px", fontSize: "13px", outline: "none", background: "#fff", color: "#16213A", fontFamily: "inherit", width: "100%", direction: "ltr", textAlign: "left", boxSizing: "border-box"}} />
-                </label>
-                {(vm.ai2?.shsmsKeyOk) ? (<>
-                  <div style={{background: "#eef5e3", color: "#3d6a0c", borderRadius: "12px", padding: "10px 14px", fontSize: "13px", lineHeight: "1.8", fontWeight: "600", display: "flex", flexWrap: "wrap", gap: "10px", alignItems: "center", justifyContent: "space-between"}}>
-                    <span style={{minWidth: "0", flex: "1 1 160px"}}>{vm.ai2?.shsmsKeyStatus}</span>
-                    <button type="button" onClick={vm.ai2?.goSmsSettings} style={{border: "1px solid #cfe3b8", background: "#fff", color: "#3d6a0c", padding: "7px 12px", borderRadius: "10px", fontSize: "12px", fontWeight: "700", cursor: "pointer", fontFamily: "inherit", flexShrink: "0"}}>{"تغییر کلید"}</button>
+            {(vm.ai2?.showAiProviders) ? (<>
+              <div style={{display: "flex", flexWrap: "wrap", gap: "20px", alignItems: "flex-start"}}>
+                <div style={{background: "#fff", border: "1px solid #E3E8EF", borderRadius: "20px", padding: "20px", display: "flex", flexDirection: "column", gap: "14px", flex: "1 1 340px", minWidth: "0"}}>
+                  <div style={{display: "flex", alignItems: "center", gap: "10px"}}>
+                    <span style={{width: "32px", height: "32px", borderRadius: "10px", background: "#E2ECFA", color: "#1D4E89", display: "grid", placeItems: "center", fontWeight: "800"}}>{"۱"}</span>
+                    <div style={{fontWeight: "700", fontSize: "15px"}}>{"تبدیل گفتار به متن"}</div>
                   </div>
-                </>) : null}
-                {(vm.ai2?.shsmsKeyMissing) ? (<>
-                  <div style={{background: "#fcf3e0", color: "#8a5a00", borderRadius: "12px", padding: "10px 14px", fontSize: "13px", lineHeight: "1.8", fontWeight: "600", display: "flex", flexDirection: "column", gap: "10px"}}>
-                    <div>{vm.ai2?.shsmsKeyStatus}</div>
-                    <button type="button" onClick={vm.ai2?.goSmsSettings} style={{alignSelf: "flex-start", border: "1px solid #e8d4a8", background: "#fff", color: "#8a5a00", padding: "8px 12px", borderRadius: "10px", fontSize: "12px", fontWeight: "700", cursor: "pointer", fontFamily: "inherit"}}>{"رفتن به تنظیمات پیامک"}</button>
-                  </div>
-                </>) : null}
-                {(vm.ai2?.showSttKeyField) ? (<>
                   <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82"}}>
-                    {vm.ai2?.sttKeyLabel}
-                    <input type="password" value={vm.ai2?.f?.sttKey} onChange={vm.ai2?.set?.sttKey} placeholder={vm.ai2?.sttKeyPh} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "10px 12px", fontSize: "13px", outline: "none", background: "#fff", color: "#16213A", fontFamily: "inherit", width: "100%", direction: "ltr", textAlign: "left", boxSizing: "border-box"}} />
+                    {"سرویس"}
+                    <select value={vm.ai2?.f?.sttProvider} onChange={vm.ai2?.set?.sttProvider} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "9px 12px", fontSize: "13px", outline: "none", background: "#F7F9FC", color: "#16213A", fontFamily: "inherit", width: "100%"}}>
+                      <option value="shsms">{"SHSMS (پیش‌فرض)"}</option>
+                      <option value="openai">{"سازگار با OpenAI (Whisper و مشابه)"}</option>
+                      <option value="custom">{"سرویس اختصاصی (آدرس کامل)"}</option>
+                      <option value="none">{"خاموش"}</option>
+                    </select>
                   </label>
-                </>) : null}
-                <div style={{display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(140px,1fr))", gap: "10px"}}>
                   <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82"}}>
-                    {"مدل"}
-                    <input value={vm.ai2?.f?.sttModel} onChange={vm.ai2?.set?.sttModel} placeholder={vm.ai2?.sttModelPh} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "10px 12px", fontSize: "13px", outline: "none", background: "#fff", color: "#16213A", fontFamily: "inherit", width: "100%", direction: "ltr", textAlign: "left", boxSizing: "border-box"}} />
+                    {vm.ai2?.sttUrlLabel}
+                    <input value={vm.ai2?.f?.sttUrl} onChange={vm.ai2?.set?.sttUrl} placeholder={vm.ai2?.sttUrlPh} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "10px 12px", fontSize: "13px", outline: "none", background: "#fff", color: "#16213A", fontFamily: "inherit", width: "100%", direction: "ltr", textAlign: "left", boxSizing: "border-box"}} />
                   </label>
-                  {(vm.ai2?.showSttLanguage) ? (<>
+                  {(vm.ai2?.shsmsKeyOk) ? (<>
+                    <div style={{background: "#eef5e3", color: "#3d6a0c", borderRadius: "12px", padding: "10px 14px", fontSize: "13px", lineHeight: "1.8", fontWeight: "600", display: "flex", flexWrap: "wrap", gap: "10px", alignItems: "center", justifyContent: "space-between"}}>
+                      <span style={{minWidth: "0", flex: "1 1 160px"}}>{vm.ai2?.shsmsKeyStatus}</span>
+                      <button type="button" onClick={vm.ai2?.goSmsSettings} style={{border: "1px solid #cfe3b8", background: "#fff", color: "#3d6a0c", padding: "7px 12px", borderRadius: "10px", fontSize: "12px", fontWeight: "700", cursor: "pointer", fontFamily: "inherit", flexShrink: "0"}}>{"تغییر کلید"}</button>
+                    </div>
+                  </>) : null}
+                  {(vm.ai2?.shsmsKeyMissing) ? (<>
+                    <div style={{background: "#fcf3e0", color: "#8a5a00", borderRadius: "12px", padding: "10px 14px", fontSize: "13px", lineHeight: "1.8", fontWeight: "600", display: "flex", flexDirection: "column", gap: "10px"}}>
+                      <div>{vm.ai2?.shsmsKeyStatus}</div>
+                      <button type="button" onClick={vm.ai2?.goSmsSettings} style={{alignSelf: "flex-start", border: "1px solid #e8d4a8", background: "#fff", color: "#8a5a00", padding: "8px 12px", borderRadius: "10px", fontSize: "12px", fontWeight: "700", cursor: "pointer", fontFamily: "inherit"}}>{"رفتن به تنظیمات پیامک"}</button>
+                    </div>
+                  </>) : null}
+                  {(vm.ai2?.showSttKeyField) ? (<>
                     <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82"}}>
-                      {"زبان"}
-                      <input value={vm.ai2?.f?.sttLanguage} onChange={vm.ai2?.set?.sttLanguage} placeholder="fa" style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "10px 12px", fontSize: "13px", outline: "none", background: "#fff", color: "#16213A", fontFamily: "inherit", width: "100%", direction: "ltr", textAlign: "left", boxSizing: "border-box"}} />
+                      {vm.ai2?.sttKeyLabel}
+                      <input type="password" value={vm.ai2?.f?.sttKey} onChange={vm.ai2?.set?.sttKey} placeholder={vm.ai2?.sttKeyPh} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "10px 12px", fontSize: "13px", outline: "none", background: "#fff", color: "#16213A", fontFamily: "inherit", width: "100%", direction: "ltr", textAlign: "left", boxSizing: "border-box"}} />
                     </label>
                   </>) : null}
-                </div>
-                {(vm.ai2?.isSttOpenai) ? (<>
-                  <div style={{display: "flex", gap: "6px", flexWrap: "wrap"}}>
-                    {(vm.ai2?.sttModels || []).map((m, __i10) => <React.Fragment key={__i10}>
-                      <button onClick={m?.pick} style={{border: `1px solid ${m?.bd}`, background: m?.bg, color: m?.fg, padding: "5px 10px", borderRadius: "999px", fontSize: "11px", fontWeight: "700", cursor: "pointer", fontFamily: "inherit"}}>{m?.label}</button>
-                    </React.Fragment>)}
+                  <div style={{display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(140px,1fr))", gap: "10px"}}>
+                    {(vm.ai2?.isSttShsms) ? (<>
+                      <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82"}}>
+                        {"مدل "}
+                        <div style={{display: "flex", gap: "8px", alignItems: "stretch"}}>
+                          <select value={vm.ai2?.f?.sttModel} onChange={vm.ai2?.set?.sttModel} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "9px 12px", fontSize: "13px", outline: "none", background: "#F7F9FC", color: "#16213A", fontFamily: "inherit", width: "100%", direction: "ltr", textAlign: "left", flex: "1 1 auto"}}>
+                            <option value="">{vm.ai2?.shsmsModelsPlaceholder}</option>
+                            {(vm.ai2?.shsmsModelOptions || []).map((m, __i14) => <React.Fragment key={__i14}>
+                              <option value={m?.name}>{m?.label}</option>
+                            </React.Fragment>)}
+                          </select>
+                          <button type="button" onClick={vm.ai2?.reloadShsmsModels} style={{border: "1px solid #E3E8EF", background: "#fff", color: "#5B6B82", padding: "0 12px", borderRadius: "10px", fontSize: "12px", fontWeight: "700", cursor: "pointer", fontFamily: "inherit", flexShrink: "0"}}>{vm.ai2?.shsmsModelsBtn}</button>
+                        </div>
+                      </label>
+                    </>) : null}
+                    {(vm.ai2?.showSttModelInput) ? (<>
+                      <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82"}}>
+                        {"مدل"}
+                        <input value={vm.ai2?.f?.sttModel} onChange={vm.ai2?.set?.sttModel} placeholder={vm.ai2?.sttModelPh} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "10px 12px", fontSize: "13px", outline: "none", background: "#fff", color: "#16213A", fontFamily: "inherit", width: "100%", direction: "ltr", textAlign: "left", boxSizing: "border-box"}} />
+                      </label>
+                    </>) : null}
+                    {(vm.ai2?.showSttLanguage) ? (<>
+                      <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82"}}>
+                        {"زبان"}
+                        <input value={vm.ai2?.f?.sttLanguage} onChange={vm.ai2?.set?.sttLanguage} placeholder="fa" style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "10px 12px", fontSize: "13px", outline: "none", background: "#fff", color: "#16213A", fontFamily: "inherit", width: "100%", direction: "ltr", textAlign: "left", boxSizing: "border-box"}} />
+                      </label>
+                    </>) : null}
                   </div>
-                </>) : null}
-                {(vm.ai2?.isSttShsms) ? (<>
-                  <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82"}}>
-                    {"دستور تبدیل (اختیاری)"}
-                    <textarea value={vm.ai2?.f?.sttPrompt} onChange={vm.ai2?.set?.sttPrompt} rows={2} placeholder="این فایل صوتی را به متن فارسی تبدیل کن" style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "10px 12px", fontSize: "13px", outline: "none", background: "#fff", color: "#16213A", fontFamily: "inherit", width: "100%", resize: "vertical", lineHeight: "1.7"}} />
-                  </label>
-                </>) : null}
-                <div style={{fontSize: "12px", color: "#5B6B82", lineHeight: "1.8"}}>{vm.ai2?.sttHelp}</div>
-              </div>
-              <div style={{background: "#fff", border: "1px solid #E3E8EF", borderRadius: "20px", padding: "20px", display: "flex", flexDirection: "column", gap: "14px", flex: "1 1 340px", minWidth: "0"}}>
-                <div style={{display: "flex", alignItems: "center", gap: "10px"}}>
-                  <span style={{width: "32px", height: "32px", borderRadius: "10px", background: "#E3F2F1", color: "#0A5C5B", display: "grid", placeItems: "center", fontWeight: "800"}}>{"۲"}</span>
-                  <div style={{fontWeight: "700", fontSize: "15px"}}>{"تحلیل متن (دسته‌بندی و خلاصه)"}</div>
-                </div>
-                <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82"}}>
-                  {"سرویس"}
-                  <select value={vm.ai2?.f?.llmProvider} onChange={vm.ai2?.set?.llmProvider} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "9px 12px", fontSize: "13px", outline: "none", background: "#F7F9FC", color: "#16213A", fontFamily: "inherit", width: "100%"}}>
-                    <option value="openai">{"سازگار با OpenAI"}</option>
-                    <option value="claude">{"Claude (Anthropic)"}</option>
-                    <option value="keywords">{"تحلیل داخلی با کلیدواژه (بدون سرویس خارجی)"}</option>
-                  </select>
-                </label>
-                {(vm.ai2?.isLlm) ? (<>
-                  <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82"}}>
-                    {"مدل"}
-                    <input value={vm.ai2?.f?.llmModel} onChange={vm.ai2?.set?.llmModel} placeholder="gpt-6-luna" style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "10px 12px", fontSize: "13px", outline: "none", background: "#fff", color: "#16213A", fontFamily: "inherit", width: "100%", direction: "ltr", textAlign: "left"}} />
-                  </label>
-                  {(vm.ai2?.isLlm) ? (<>
+                  {(vm.ai2?.isSttOpenai) ? (<>
                     <div style={{display: "flex", gap: "6px", flexWrap: "wrap"}}>
-                      {(vm.ai2?.models || []).map((m, __i11) => <React.Fragment key={__i11}>
+                      {(vm.ai2?.sttModels || []).map((m, __i11) => <React.Fragment key={__i11}>
                         <button onClick={m?.pick} style={{border: `1px solid ${m?.bd}`, background: m?.bg, color: m?.fg, padding: "5px 10px", borderRadius: "999px", fontSize: "11px", fontWeight: "700", cursor: "pointer", fontFamily: "inherit"}}>{m?.label}</button>
                       </React.Fragment>)}
                     </div>
                   </>) : null}
+                  {(vm.ai2?.isSttShsms) ? (<>
+                    <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82"}}>
+                      {"دستور تبدیل (اختیاری)"}
+                      <textarea value={vm.ai2?.f?.sttPrompt} onChange={vm.ai2?.set?.sttPrompt} rows="2" placeholder="این فایل صوتی را به متن فارسی تبدیل کن" style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "10px 12px", fontSize: "13px", outline: "none", background: "#fff", color: "#16213A", fontFamily: "inherit", width: "100%", resize: "vertical", lineHeight: "1.7"}} />
+                    </label>
+                  </>) : null}
+                  <div style={{fontSize: "12px", color: "#5B6B82", lineHeight: "1.8"}}>{vm.ai2?.sttHelp}</div>
+                </div>
+                <div style={{background: "#fff", border: "1px solid #E3E8EF", borderRadius: "20px", padding: "20px", display: "flex", flexDirection: "column", gap: "14px", flex: "1 1 340px", minWidth: "0"}}>
+                  <div style={{display: "flex", alignItems: "center", gap: "10px"}}>
+                    <span style={{width: "32px", height: "32px", borderRadius: "10px", background: "#E3F2F1", color: "#0A5C5B", display: "grid", placeItems: "center", fontWeight: "800"}}>{"۲"}</span>
+                    <div style={{fontWeight: "700", fontSize: "15px"}}>{"تحلیل متن (دسته‌بندی و خلاصه)"}</div>
+                  </div>
                   <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82"}}>
-                    {vm.ai2?.llmUrlLabel}
-                    <input value={vm.ai2?.f?.llmUrl} onChange={vm.ai2?.set?.llmUrl} placeholder={vm.ai2?.llmUrlPh} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "10px 12px", fontSize: "13px", outline: "none", background: "#fff", color: "#16213A", fontFamily: "inherit", width: "100%", direction: "ltr", textAlign: "left"}} />
+                    {"سرویس"}
+                    <select value={vm.ai2?.f?.llmProvider} onChange={vm.ai2?.set?.llmProvider} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "9px 12px", fontSize: "13px", outline: "none", background: "#F7F9FC", color: "#16213A", fontFamily: "inherit", width: "100%"}}>
+                      <option value="shsms">{"SHSMS (پیش‌فرض)"}</option>
+                      <option value="openai">{"سازگار با OpenAI"}</option>
+                      <option value="claude">{"Claude (Anthropic)"}</option>
+                      <option value="keywords">{"تحلیل داخلی با کلیدواژه (بدون سرویس خارجی)"}</option>
+                    </select>
                   </label>
-                  <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82"}}>
-                    {"کلید API"}
-                    <input type="password" value={vm.ai2?.f?.llmKey} onChange={vm.ai2?.set?.llmKey} placeholder={vm.ai2?.llmKeyPh} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "10px 12px", fontSize: "13px", outline: "none", background: "#fff", color: "#16213A", fontFamily: "inherit", width: "100%", direction: "ltr", textAlign: "left"}} />
-                  </label>
-                </>) : null}
-                <div style={{fontSize: "12px", color: "#5B6B82", lineHeight: "1.8"}}>{vm.ai2?.llmHelp}</div>
+                  {(vm.ai2?.llmShsmsKeyOk) ? (<>
+                    <div style={{background: "#eef5e3", color: "#3d6a0c", borderRadius: "12px", padding: "10px 14px", fontSize: "13px", lineHeight: "1.8", fontWeight: "600", display: "flex", flexWrap: "wrap", gap: "10px", alignItems: "center", justifyContent: "space-between"}}>
+                      <span style={{minWidth: "0", flex: "1 1 160px"}}>{vm.ai2?.shsmsKeyStatus}</span>
+                      <button type="button" onClick={vm.ai2?.goSmsSettings} style={{border: "1px solid #cfe3b8", background: "#fff", color: "#3d6a0c", padding: "7px 12px", borderRadius: "10px", fontSize: "12px", fontWeight: "700", cursor: "pointer", fontFamily: "inherit", flexShrink: "0"}}>{"تغییر کلید"}</button>
+                    </div>
+                  </>) : null}
+                  {(vm.ai2?.llmShsmsKeyMissing) ? (<>
+                    <div style={{background: "#fcf3e0", color: "#8a5a00", borderRadius: "12px", padding: "10px 14px", fontSize: "13px", lineHeight: "1.8", fontWeight: "600", display: "flex", flexDirection: "column", gap: "10px"}}>
+                      <div>{vm.ai2?.shsmsKeyStatus}</div>
+                      <button type="button" onClick={vm.ai2?.goSmsSettings} style={{alignSelf: "flex-start", border: "1px solid #e8d4a8", background: "#fff", color: "#8a5a00", padding: "8px 12px", borderRadius: "10px", fontSize: "12px", fontWeight: "700", cursor: "pointer", fontFamily: "inherit"}}>{"رفتن به تنظیمات پیامک"}</button>
+                    </div>
+                  </>) : null}
+                  {(vm.ai2?.isLlm) ? (<>
+                    <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82"}}>
+                      {vm.ai2?.llmUrlLabel}
+                      <input value={vm.ai2?.f?.llmUrl} onChange={vm.ai2?.set?.llmUrl} placeholder={vm.ai2?.llmUrlPh} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "10px 12px", fontSize: "13px", outline: "none", background: "#fff", color: "#16213A", fontFamily: "inherit", width: "100%", direction: "ltr", textAlign: "left"}} />
+                    </label>
+                    {(vm.ai2?.isLlmShsms) ? (<>
+                      <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82"}}>
+                        {"مدل "}
+                        <div style={{display: "flex", gap: "8px", alignItems: "stretch"}}>
+                          <select value={vm.ai2?.f?.llmModel} onChange={vm.ai2?.set?.llmModel} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "9px 12px", fontSize: "13px", outline: "none", background: "#F7F9FC", color: "#16213A", fontFamily: "inherit", width: "100%", direction: "ltr", textAlign: "left", flex: "1 1 auto"}}>
+                            <option value="">{vm.ai2?.shsmsModelsPlaceholder}</option>
+                            {(vm.ai2?.shsmsModelOptions || []).map((m, __i14) => <React.Fragment key={__i14}>
+                              <option value={m?.name}>{m?.label}</option>
+                            </React.Fragment>)}
+                          </select>
+                          <button type="button" onClick={vm.ai2?.reloadShsmsModels} style={{border: "1px solid #E3E8EF", background: "#fff", color: "#5B6B82", padding: "0 12px", borderRadius: "10px", fontSize: "12px", fontWeight: "700", cursor: "pointer", fontFamily: "inherit", flexShrink: "0"}}>{vm.ai2?.shsmsModelsBtn}</button>
+                        </div>
+                      </label>
+                    </>) : null}
+                    {(vm.ai2?.showLlmModelInput) ? (<>
+                      <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82"}}>
+                        {"مدل"}
+                        <input value={vm.ai2?.f?.llmModel} onChange={vm.ai2?.set?.llmModel} placeholder="gpt-6-luna" style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "10px 12px", fontSize: "13px", outline: "none", background: "#fff", color: "#16213A", fontFamily: "inherit", width: "100%", direction: "ltr", textAlign: "left"}} />
+                      </label>
+                    </>) : null}
+                    {(vm.ai2?.showLlmModelChips) ? (<>
+                      <div style={{display: "flex", gap: "6px", flexWrap: "wrap"}}>
+                        {(vm.ai2?.models || []).map((m, __i12) => <React.Fragment key={__i12}>
+                          <button onClick={m?.pick} style={{border: `1px solid ${m?.bd}`, background: m?.bg, color: m?.fg, padding: "5px 10px", borderRadius: "999px", fontSize: "11px", fontWeight: "700", cursor: "pointer", fontFamily: "inherit"}}>{m?.label}</button>
+                        </React.Fragment>)}
+                      </div>
+                    </>) : null}
+                    {(vm.ai2?.showLlmKeyField) ? (<>
+                      <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82"}}>
+                        {"کلید API"}
+                        <input type="password" value={vm.ai2?.f?.llmKey} onChange={vm.ai2?.set?.llmKey} placeholder={vm.ai2?.llmKeyPh} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "10px 12px", fontSize: "13px", outline: "none", background: "#fff", color: "#16213A", fontFamily: "inherit", width: "100%", direction: "ltr", textAlign: "left"}} />
+                      </label>
+                    </>) : null}
+                  </>) : null}
+                  <div style={{fontSize: "12px", color: "#5B6B82", lineHeight: "1.8"}}>{vm.ai2?.llmHelp}</div>
+                </div>
               </div>
-            </div>
+            </>) : null}
             <div style={{background: "#fff", border: "1px solid #E3E8EF", borderRadius: "16px", padding: "20px", display: "flex", flexDirection: "column", gap: "14px", boxShadow: "0 1px 2px rgba(11,37,69,.04),0 14px 34px -20px rgba(11,37,69,.22)"}}>
               <div style={{display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "center"}}>
                 <button onClick={vm.ai2?.save} style={{border: "none", background: "#0E7C7B", color: "#FFFFFF", padding: "11px 20px", borderRadius: "12px", fontSize: "13px", fontWeight: "800", cursor: "pointer", fontFamily: "inherit"}}>{"ذخیره تنظیمات"}</button>
-                <button onClick={vm.ai2?.testLlm} style={{border: "1px solid #E3E8EF", background: "#fff", padding: "11px 16px", borderRadius: "12px", fontSize: "13px", fontWeight: "700", cursor: "pointer", fontFamily: "inherit"}}>{"تست تحلیل متن"}</button>
-                <button onClick={vm.ai2?.testStt} style={{border: "1px solid #E3E8EF", background: "#fff", padding: "11px 16px", borderRadius: "12px", fontSize: "13px", fontWeight: "700", cursor: "pointer", fontFamily: "inherit"}}>{"تست تبدیل گفتار (آخرین فایل ضبط)"}</button>
-                <span style={{fontSize: "12px", color: "#5B6B82"}}>{vm.ai2?.testBusy}</span>
+                {(vm.ai2?.showAiProviders) ? (<>
+                  <button onClick={vm.ai2?.testLlm} style={{border: "1px solid #E3E8EF", background: "#fff", padding: "11px 16px", borderRadius: "12px", fontSize: "13px", fontWeight: "700", cursor: "pointer", fontFamily: "inherit"}}>{"تست تحلیل متن"}</button>
+                  <button onClick={vm.ai2?.testStt} style={{border: "1px solid #E3E8EF", background: "#fff", padding: "11px 16px", borderRadius: "12px", fontSize: "13px", fontWeight: "700", cursor: "pointer", fontFamily: "inherit"}}>{"تست تبدیل گفتار (آخرین فایل ضبط)"}</button>
+                  <span style={{fontSize: "12px", color: "#5B6B82"}}>{vm.ai2?.testBusy}</span>
+                </>) : null}
               </div>
-              <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82"}}>
-                {"متن نمونه برای تست"}
-                <textarea value={vm.ai2?.sample} onChange={vm.ai2?.setSample} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "10px 12px", fontSize: "13px", outline: "none", background: "#fff", color: "#16213A", fontFamily: "inherit", width: "100%", minHeight: "70px", resize: "vertical", lineHeight: "1.8"}} />
-              </label>
-              {(vm.ai2?.hasResult) ? (<>
-                <div style={{background: "linear-gradient(180deg,#F2FAF9,#fff)", border: "1px solid #B5DCDA", borderRadius: "16px", padding: "16px", display: "flex", flexDirection: "column", gap: "10px"}}>
-                  {(vm.ai2?.result || []).map((r, __i9) => <React.Fragment key={__i9}>
-                    <div style={{display: "flex", gap: "10px", fontSize: "13px", lineHeight: "1.8"}}>
-                      <span style={{color: "#5B6B82", minWidth: "110px", flexShrink: "0"}}>{r?.k}</span>
-                      <b style={{color: r?.c, fontWeight: "700"}}>{r?.v}</b>
-                    </div>
-                  </React.Fragment>)}
-                </div>
+              {(vm.ai2?.showAiProviders) ? (<>
+                <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82"}}>
+                  {"متن نمونه برای تست"}
+                  <textarea value={vm.ai2?.sample} onChange={vm.ai2?.setSample} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "10px 12px", fontSize: "13px", outline: "none", background: "#fff", color: "#16213A", fontFamily: "inherit", width: "100%", minHeight: "70px", resize: "vertical", lineHeight: "1.8"}} />
+                </label>
+                {(vm.ai2?.hasResult) ? (<>
+                  <div style={{background: "linear-gradient(180deg,#F2FAF9,#fff)", border: "1px solid #B5DCDA", borderRadius: "16px", padding: "16px", display: "flex", flexDirection: "column", gap: "10px"}}>
+                    {(vm.ai2?.result || []).map((r, __i10) => <React.Fragment key={__i10}>
+                      <div style={{display: "flex", gap: "10px", fontSize: "13px", lineHeight: "1.8"}}>
+                        <span style={{color: "#5B6B82", minWidth: "110px", flexShrink: "0"}}>{r?.k}</span>
+                        <b style={{color: r?.c, fontWeight: "700"}}>{r?.v}</b>
+                      </div>
+                    </React.Fragment>)}
+                  </div>
+                </>) : null}
               </>) : null}
             </div>
-            <div style={{background: "#fff", border: "1px solid #E3E8EF", borderRadius: "16px", padding: "20px", display: "flex", flexDirection: "column", gap: "14px", boxShadow: "0 1px 2px rgba(11,37,69,.04),0 14px 34px -20px rgba(11,37,69,.22)"}}>
-              <div style={{fontWeight: "700", fontSize: "15px"}}>{"پردازش موارد قبلی"}</div>
-              <div style={{fontSize: "12px", color: "#5B6B82", lineHeight: "1.8"}}>
-                {"تماس‌هایی که قبل از فعال شدن تحلیل ضبط شده‌اند یا تحلیلشان ناموفق بوده را می‌توانید دوباره به صف تحلیل بفرستید."}
+            {(vm.ai2?.showAiProviders) ? (<>
+              <div style={{background: "#fff", border: "1px solid #E3E8EF", borderRadius: "16px", padding: "20px", display: "flex", flexDirection: "column", gap: "14px", boxShadow: "0 1px 2px rgba(11,37,69,.04),0 14px 34px -20px rgba(11,37,69,.22)"}}>
+                <div style={{fontWeight: "700", fontSize: "15px"}}>{"پردازش موارد قبلی"}</div>
+                <div style={{fontSize: "12px", color: "#5B6B82", lineHeight: "1.8"}}>
+                  {"تماس‌هایی که قبل از فعال شدن تحلیل ضبط شده‌اند یا تحلیلشان ناموفق بوده را می‌توانید دوباره به صف تحلیل بفرستید."}
+                </div>
+                <div style={{display: "flex", gap: "10px", flexWrap: "wrap"}}>
+                  <button onClick={vm.ai2?.queuePending} style={{border: "none", background: "#0B2545", color: "#fff", padding: "10px 16px", borderRadius: "12px", fontSize: "13px", fontWeight: "700", cursor: "pointer", fontFamily: "inherit"}}>{"تحلیل موارد تحلیل‌نشده ۷ روز اخیر"}</button>
+                  <button onClick={vm.ai2?.queueFailed} style={{border: "1px solid #E3E8EF", background: "#fff", padding: "10px 16px", borderRadius: "12px", fontSize: "13px", fontWeight: "700", cursor: "pointer", fontFamily: "inherit"}}>{"تحلیل دوباره موارد ناموفق"}</button>
+                </div>
               </div>
-              <div style={{display: "flex", gap: "10px", flexWrap: "wrap"}}>
-                <button onClick={vm.ai2?.queuePending} style={{border: "none", background: "#0B2545", color: "#fff", padding: "10px 16px", borderRadius: "12px", fontSize: "13px", fontWeight: "700", cursor: "pointer", fontFamily: "inherit"}}>{"تحلیل موارد تحلیل‌نشده ۷ روز اخیر"}</button>
-                <button onClick={vm.ai2?.queueFailed} style={{border: "1px solid #E3E8EF", background: "#fff", padding: "10px 16px", borderRadius: "12px", fontSize: "13px", fontWeight: "700", cursor: "pointer", fontFamily: "inherit"}}>{"تحلیل دوباره موارد ناموفق"}</button>
-              </div>
-            </div>
+            </>) : null}
           </div>
         </>) : null}
         {(vm.is?.vbill) ? (<>

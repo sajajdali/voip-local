@@ -12,7 +12,7 @@
  */
 import { Logger } from '@nestjs/common';
 import { PrismaService } from './prisma.service';
-import { SHSMS_DEFAULT_MODEL, SHSMS_DEFAULT_PROMPT, shsmsSttDefaults } from './shsms';
+import { SHSMS_DEFAULT_MODEL, SHSMS_DEFAULT_PROMPT, shsmsDefaultBaseUrl, shsmsSttDefaults } from './shsms';
 import { writeShsmsAccountKey } from './shsms-account';
 
 const log = new Logger('SHSMS');
@@ -83,20 +83,36 @@ export async function findSinaTenant(db: PrismaService): Promise<{ id: string; n
  * - Optionally seed سینا's tenant-owned sms.token from SHSMS_SINA_API_KEY for testing.
  */
 export async function bootstrapShsmsFromEnv(db: PrismaService): Promise<{ platformPrefs: boolean; sina: boolean }> {
-  const base = env('SHSMS_BASE_URL');
+  const explicitBase = env('SHSMS_BASE_URL');
+  const base = explicitBase || shsmsDefaultBaseUrl();
   const sinaKey = env('SHSMS_SINA_API_KEY');
   const sinaBase = env('SHSMS_SINA_BASE_URL') || base;
   let platformPrefs = false;
   let sina = false;
 
-  if (base) {
+  {
     const cur = (await db.configEntry.findUnique({ where: { key: 'ai' } }))?.data as any;
-    const next = mergeShsmsStt(cur || buildShsmsAiPatch({ baseUrl: base }), { baseUrl: base });
-    // Prefer SHSMS as default provider type; do not attach any API key here.
-    if (!cur?.sttProvider || cur.sttProvider === 'openai') next.sttProvider = 'shsms';
+    const next = mergeShsmsStt(cur || buildShsmsAiPatch({ baseUrl: base }), {
+      // Only force-write base when env is set; otherwise fill blanks below.
+      baseUrl: explicitBase || undefined,
+      forceProvider: !cur?.sttProvider || cur.sttProvider === 'openai',
+    });
+    if (!cur) Object.assign(next, buildShsmsAiPatch({ baseUrl: base }));
+    if (!next.sttProvider || next.sttProvider === 'openai') next.sttProvider = 'shsms';
+    // Fresh / unset analysis provider → SHSMS (do not clobber an explicit openai/claude/keywords choice).
+    if (!cur?.llmProvider) {
+      next.llmProvider = 'shsms';
+      next.llmUrl = next.llmUrl || base;
+      next.llmModel = next.llmModel || SHSMS_DEFAULT_MODEL;
+      next.llmKey = '';
+    }
+    if (next.sttProvider === 'shsms' && (!next.sttUrl || explicitBase)) next.sttUrl = explicitBase || next.sttUrl || base;
+    if (next.llmProvider === 'shsms' && (!next.llmUrl || explicitBase)) next.llmUrl = explicitBase || next.llmUrl || base;
+    next.sttKey = '';
+    if (next.llmProvider === 'shsms') next.llmKey = '';
     await upsertPlatformAi(db, next);
     platformPrefs = true;
-    log.log('platform AI prefs → SHSMS provider (no shared key; tenants enter their own in پیامک)');
+    log.log(`platform AI prefs → SHSMS (base ${next.sttUrl || base}; no shared key; tenants enter their own in پیامک)`);
   }
 
   if (sinaKey) {
@@ -108,6 +124,12 @@ export async function bootstrapShsmsFromEnv(db: PrismaService): Promise<{ platfo
       const cur = (await db.tenantConfig.findUnique({ where: { tenantId_key: { tenantId: t.id, key: 'ai' } } }))?.data as any;
       const next = mergeShsmsStt(cur || buildShsmsAiPatch({ baseUrl: sinaBase }), { baseUrl: sinaBase || undefined });
       next.enabled = true;
+      if (!cur?.llmProvider) {
+        next.llmProvider = 'shsms';
+        next.llmUrl = next.llmUrl || sinaBase;
+        next.llmModel = next.llmModel || SHSMS_DEFAULT_MODEL;
+        next.llmKey = '';
+      }
       await upsertTenantAi(db, t.id, next);
       sina = true;
       log.log(`tenant ${t.name} (${t.id}): shared SHSMS key seeded into sms settings + AI provider SHSMS`);

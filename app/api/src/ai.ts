@@ -1,9 +1,9 @@
 // AI analysis of voicemails / recorded calls: speech-to-text, then classification of the Persian transcript.
 // Settings («تنظیمات ← هوش مصنوعی») live in ConfigEntry('ai') / TenantConfig('ai').
 //   speech-to-text: SHSMS (default), OpenAI-compatible /audio/transcriptions, a custom HTTP endpoint, or off
-//   analysis:       Claude (Anthropic SDK, structured JSON output), an OpenAI-compatible chat API, or built-in keywords
+//   analysis:       SHSMS (default), Claude, OpenAI-compatible chat, or built-in keywords
 import Anthropic from '@anthropic-ai/sdk';
-import { BadRequestException, Body, Controller, Get, Injectable, Logger, Post, Put, Param, OnModuleInit } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Injectable, Logger, Post, Put, Param, Query, OnModuleInit } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import * as fs from 'fs';
 import { CurrentUser, Me, Roles, Perm } from './auth';
@@ -13,7 +13,9 @@ import { BillingService } from './billing';
 import { UsageService, usageCtx, wavSeconds } from './usage';
 import { PrismaService } from './prisma.service';
 import {
-  SHSMS_DEFAULT_MODEL, SHSMS_DEFAULT_MAX_TOKENS, SHSMS_DEFAULT_PROMPT, audioMimeAndName, parseShsmsTranscript, shsmsChatUrl, shsmsSttDefaults,
+  SHSMS_DEFAULT_MODEL, SHSMS_DEFAULT_MAX_TOKENS, SHSMS_DEFAULT_PROMPT, audioMimeAndName,
+  parseShsmsJsonContent, parseShsmsModels, parseShsmsTranscript, shsmsChatUrl, shsmsDefaultBaseUrl,
+  shsmsModelsUrl, shsmsSttDefaults,
 } from './shsms';
 import { readShsmsAccountKey, shsmsAccountView } from './shsms-account';
 import { bootstrapShsmsFromEnv } from './shsms-bootstrap';
@@ -59,7 +61,7 @@ export interface AiSettings {
   sttUrl: string; sttKey: string; sttModel: string; sttLanguage: string;
   /** SHSMS prompt override (Persian instruction sent with the audio attachment) */
   sttPrompt?: string;
-  llmProvider: 'claude' | 'openai' | 'keywords'; llmUrl: string; llmKey: string; llmModel: string;
+  llmProvider: 'shsms' | 'claude' | 'openai' | 'keywords'; llmUrl: string; llmKey: string; llmModel: string;
   analyzeVoicemail: boolean; analyzeCalls: boolean; minSeconds: number;
   /** also transcribe the operator's own track (better speaker labels, twice the speech-to-text cost); default on */
   sttOpTrack?: boolean;
@@ -68,6 +70,7 @@ export interface AiSettings {
 }
 
 const STT_PROVIDERS = ['shsms', 'openai', 'custom', 'none'] as const;
+const LLM_PROVIDERS = ['shsms', 'claude', 'openai', 'keywords'] as const;
 
 /** Providers that need an API key before transcription runs (SHSMS uses the shared sms.token). */
 function sttKeyMissing(s: AiSettings): boolean {
@@ -93,7 +96,7 @@ const DEFAULTS: AiSettings = {
   enabled: false,
   ...shsmsSttDefaults(),
   sttKey: '',
-  llmProvider: 'openai', llmUrl: 'https://api.openai.com/v1', llmKey: '', llmModel: 'gpt-6-luna',
+  llmProvider: 'shsms', llmUrl: shsmsDefaultBaseUrl(), llmKey: '', llmModel: SHSMS_DEFAULT_MODEL,
   analyzeVoicemail: true, analyzeCalls: false, minSeconds: 3,
 };
 // Claude models that support the server-side refusal fallback
@@ -286,15 +289,19 @@ export class AiService implements OnModuleInit {
     const hint = (k: string) => (k ? '••••' + k.slice(-4) : '');
     const { sttKey, llmKey, ...rest } = s;
     const account = await shsmsAccountView(this.db, tenantId);
+    const usesShsms = s.sttProvider === 'shsms' || s.llmProvider === 'shsms';
+    const defaultBase = shsmsDefaultBaseUrl();
     return {
       ...rest,
       hasSttKey: s.sttProvider === 'shsms' ? account.hasKey : !!sttKey,
       sttKeyHint: s.sttProvider === 'shsms' ? (account.hasKey ? account.keyHint : '') : hint(sttKey),
-      hasLlmKey: !!llmKey, llmKeyHint: hint(llmKey),
+      hasLlmKey: s.llmProvider === 'shsms' ? account.hasKey : !!llmKey,
+      llmKeyHint: s.llmProvider === 'shsms' ? (account.hasKey ? account.keyHint : '') : hint(llmKey),
       hasShsmsAccountKey: account.hasKey,
       shsmsAccountKeyHint: account.keyHint,
       shsmsUsesSharedKey: true,
-      shsmsReady: s.sttProvider !== 'shsms' || account.hasKey,
+      shsmsReady: !usesShsms || account.hasKey,
+      shsmsDefaultBaseUrl: defaultBase,
     };
   }
 
@@ -302,33 +309,38 @@ export class AiService implements OnModuleInit {
     const cur = await this.settings(me.tenantId);
     const url = (v: any, d: string) => { const u = String(v ?? d).trim().replace(/\/+$/, ''); if (u && !/^https?:\/\/\S+$/i.test(u)) throw new BadRequestException('آدرس باید با http:// یا https:// شروع شود'); return u; };
     const provider = (STT_PROVIDERS as readonly string[]).includes(b.sttProvider) ? b.sttProvider : cur.sttProvider;
-    const defaultModel = provider === 'shsms' ? SHSMS_DEFAULT_MODEL : provider === 'openai' ? 'gpt-transcribe' : 'whisper-1';
+    const llmProvider = (LLM_PROVIDERS as readonly string[]).includes(b.llmProvider) ? b.llmProvider : cur.llmProvider;
+    const defaultBase = shsmsDefaultBaseUrl();
+    const defaultSttModel = provider === 'shsms' ? SHSMS_DEFAULT_MODEL : provider === 'openai' ? 'gpt-transcribe' : 'whisper-1';
+    const defaultLlmModel = llmProvider === 'shsms' ? SHSMS_DEFAULT_MODEL : llmProvider === 'claude' ? 'claude-haiku-5-5' : 'gpt-6-luna';
     const next: AiSettings = {
       enabled: !!(b.enabled ?? cur.enabled),
       sttProvider: provider,
-      sttUrl: url(b.sttUrl, cur.sttUrl),
-      sttModel: String(b.sttModel ?? cur.sttModel).trim() || defaultModel,
+      sttUrl: url(b.sttUrl, cur.sttUrl || (provider === 'shsms' ? defaultBase : '')),
+      sttModel: String(b.sttModel ?? cur.sttModel).trim() || defaultSttModel,
       sttLanguage: String(b.sttLanguage ?? cur.sttLanguage).trim() || 'fa',
       sttPrompt: String(b.sttPrompt ?? cur.sttPrompt ?? SHSMS_DEFAULT_PROMPT).trim() || SHSMS_DEFAULT_PROMPT,
       // SHSMS key lives in sms settings (shared). Do not store a second copy on AI.
       sttKey: provider === 'shsms' ? '' : (typeof b.sttKey === 'string' && b.sttKey.trim() ? b.sttKey.trim() : cur.sttKey),
-      llmProvider: ['claude', 'openai', 'keywords'].includes(b.llmProvider) ? b.llmProvider : cur.llmProvider,
-      llmUrl: url(b.llmUrl, cur.llmUrl), llmModel: String(b.llmModel ?? cur.llmModel).trim(),
-      llmKey: typeof b.llmKey === 'string' && b.llmKey.trim() ? b.llmKey.trim() : cur.llmKey,
+      llmProvider: llmProvider as AiSettings['llmProvider'],
+      llmUrl: url(b.llmUrl, cur.llmUrl || (llmProvider === 'shsms' ? defaultBase : '')),
+      llmModel: String(b.llmModel ?? cur.llmModel).trim() || defaultLlmModel,
+      llmKey: llmProvider === 'shsms' ? '' : (typeof b.llmKey === 'string' && b.llmKey.trim() ? b.llmKey.trim() : cur.llmKey),
       analyzeVoicemail: !!(b.analyzeVoicemail ?? cur.analyzeVoicemail), analyzeCalls: !!(b.analyzeCalls ?? cur.analyzeCalls),
       minSeconds: Math.min(120, Math.max(0, +(b.minSeconds ?? cur.minSeconds) || 0)),
       sttOpTrack: (b.sttOpTrack ?? cur.sttOpTrack) !== false,
     };
     if (b.clearSttKey) next.sttKey = '';
     if (b.clearLlmKey) next.llmKey = '';
-    if (next.llmProvider !== 'keywords' && !next.llmModel) throw new BadRequestException('نام مدل تحلیل را وارد کنید');
-    if (next.llmProvider === 'openai' && !next.llmUrl) throw new BadRequestException('آدرس سرویس تحلیل را وارد کنید');
-    if (next.sttProvider !== 'none' && !next.sttUrl) throw new BadRequestException('آدرس سرویس تبدیل گفتار را وارد کنید');
-    if (next.sttProvider === 'shsms') {
-      const accountKey = await readShsmsAccountKey(this.db, me.tenantId);
-      if (!accountKey) throw new BadRequestException('کلید SHSMS در تنظیمات پیامک ذخیره نشده است');
-    } else if (next.sttProvider === 'openai' && !next.sttKey) {
-      // allow empty — may fall back to aiagent key at runtime
+    // When auto-analysis is off, skip STT/LLM credential checks — flows do not run.
+    if (next.enabled) {
+      if (next.llmProvider !== 'keywords' && !next.llmModel) throw new BadRequestException('نام مدل تحلیل را وارد کنید');
+      if ((next.llmProvider === 'openai' || next.llmProvider === 'shsms') && !next.llmUrl) throw new BadRequestException('آدرس سرویس تحلیل را وارد کنید');
+      if (next.sttProvider !== 'none' && !next.sttUrl) throw new BadRequestException('آدرس سرویس تبدیل گفتار را وارد کنید');
+      if (next.sttProvider === 'shsms' || next.llmProvider === 'shsms') {
+        const accountKey = await readShsmsAccountKey(this.db, me.tenantId);
+        if (!accountKey) throw new BadRequestException('کلید SHSMS در تنظیمات پیامک ذخیره نشده است');
+      }
     }
     await writeSetting(this.db, 'ai', next as any, me);
     // Platform save clears tenant caches that may have inherited preference rows.
@@ -337,6 +349,25 @@ export class AiService implements OnModuleInit {
     const { sttKey, llmKey, ...safe } = next;
     await this.db.auditLog.create({ data: { userId: me.id, userName: me.name, action: 'ai.save', target: 'ai', detail: { ...safe, sttKeyChanged: !!b.sttKey, llmKeyChanged: !!b.llmKey } as any } });
     return this.publicView(next, me.tenantId);
+  }
+
+  /** Proxy GET {base}/api/v1/ai/models with the tenant's shared SHSMS key. */
+  async listShsmsModels(me: Me, baseUrl?: string) {
+    const key = await readShsmsAccountKey(this.db, me.tenantId);
+    if (!key) throw new BadRequestException('کلید SHSMS در تنظیمات پیامک ذخیره نشده است');
+    const s = await this.settings(me.tenantId);
+    const base = String(baseUrl || s.sttUrl || s.llmUrl || shsmsDefaultBaseUrl()).trim().replace(/\/+$/, '');
+    if (!base || !/^https?:\/\/\S+$/i.test(base)) throw new BadRequestException('آدرس پایه SHSMS نامعتبر است');
+    const url = shsmsModelsUrl(base);
+    const r = await fetch(url, {
+      method: 'GET',
+      headers: { Accept: 'application/json', 'X-API-Key': key },
+      signal: AbortSignal.timeout(30e3),
+    });
+    if (!r.ok) throw await upstreamError('فهرست مدل‌های SHSMS', r);
+    const d: any = await r.json().catch(() => ({}));
+    const models = parseShsmsModels(d);
+    return { base, models, defaultModel: SHSMS_DEFAULT_MODEL };
   }
 
   // ---------------- speech-to-text
@@ -421,6 +452,7 @@ export class AiService implements OnModuleInit {
 
   /** One structured (JSON-schema) answer from the configured model. */
   async llmJson(system: string, user: string, schema: any, s: AiSettings): Promise<any> {
+    if (s.llmProvider === 'shsms') return this.llmJsonShsms(system, user, schema, s);
     if (s.llmProvider === 'claude') {
       if (!s.llmKey && !s.llmUrl) throw new Error('کلید API برای Claude وارد نشده است');
       const client = new Anthropic({ apiKey: s.llmKey || undefined, baseURL: s.llmUrl || undefined, maxRetries: 2, timeout: 180e3 });
@@ -460,6 +492,41 @@ export class AiService implements OnModuleInit {
     return JSON.parse(String(d.choices?.[0]?.message?.content || '{}'));
   }
 
+  /** SHSMS text analysis via JSON POST /api/v1/ai/chat (shared sms.token). */
+  private async llmJsonShsms(system: string, user: string, schema: any, s: AiSettings): Promise<any> {
+    const apiKey = (s.llmKey || s.sttKey || '').trim();
+    if (!apiKey) throw new Error('کلید SHSMS در تنظیمات پیامک وارد نشده است');
+    const base = (s.llmUrl || s.sttUrl || shsmsDefaultBaseUrl()).trim();
+    const url = shsmsChatUrl(base);
+    if (!url) throw new Error('آدرس پایه SHSMS وارد نشده است');
+    const model = (s.llmModel || SHSMS_DEFAULT_MODEL).trim() || SHSMS_DEFAULT_MODEL;
+    const r = await fetch(url, {
+      method: 'POST',
+      signal: AbortSignal.timeout(180e3),
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-API-Key': apiKey },
+      body: JSON.stringify({
+        model,
+        max_tokens: 4096,
+        messages: [
+          { role: 'system', content: system + '\nفقط یک شیء JSON معتبر برگردانید (بدون توضیح).\nاسکیمای JSON:\n' + JSON.stringify(schema) },
+          { role: 'user', content: user },
+        ],
+      }),
+    });
+    if (!r.ok) throw await upstreamError('سرویس تحلیل SHSMS', r);
+    const d: any = await r.json().catch(() => ({}));
+    if (d.status === 'failed' || d.error) {
+      const err = typeof d.error === 'string' ? d.error : (d.error?.message || d.content || 'خطای SHSMS');
+      throw new Error('سرویس تحلیل SHSMS: ' + String(err).slice(0, 200));
+    }
+    this.usage.record({
+      kind: 'llm', model,
+      inTok: d.usage?.input_tokens ?? d.usage?.prompt_tokens,
+      outTok: d.usage?.output_tokens ?? d.usage?.completion_tokens,
+    });
+    return parseShsmsJsonContent(d);
+  }
+
   /**
    * While this panel is connected to the top-up server («شارژ دلاری»), speech-to-text and analysis go through it:
    * OpenAI-compatible, with the customer key; the server picks the OpenAI key and deducts the cost.
@@ -472,13 +539,18 @@ export class AiService implements OnModuleInit {
     const keepStt = s.sttProvider === 'none'
       || s.sttProvider === 'custom'
       || (s.sttProvider === 'shsms' && !!s.sttUrl && !!s.sttKey);
+    const keepLlm = s.llmProvider === 'keywords'
+      || (s.llmProvider === 'shsms' && !!(s.llmUrl || s.sttUrl) && !!(s.llmKey || s.sttKey));
     return {
       ...s, billed: true,
       sttProvider: keepStt ? s.sttProvider : 'openai',
       sttUrl: keepStt ? s.sttUrl : r.base,
       sttKey: keepStt ? s.sttKey : r.key,
       sttModel: keepStt ? s.sttModel : (s.sttProvider === 'openai' && s.sttModel ? s.sttModel : 'gpt-transcribe'),
-      llmProvider: s.llmProvider === 'keywords' ? 'keywords' : 'openai', llmUrl: r.base, llmKey: r.key, llmModel: s.llmProvider === 'openai' && s.llmModel ? s.llmModel : 'gpt-6-luna',
+      llmProvider: keepLlm ? s.llmProvider : (s.llmProvider === 'keywords' ? 'keywords' : 'openai'),
+      llmUrl: keepLlm ? s.llmUrl : r.base,
+      llmKey: keepLlm ? s.llmKey : r.key,
+      llmModel: keepLlm ? s.llmModel : (s.llmProvider === 'openai' && s.llmModel ? s.llmModel : 'gpt-6-luna'),
     };
   }
 
@@ -487,7 +559,12 @@ export class AiService implements OnModuleInit {
     let s = await this.settings(tenantId);
     if (s.sttProvider === 'shsms') {
       const accountKey = await readShsmsAccountKey(this.db, tenantId);
-      s = { ...s, sttKey: accountKey || s.sttKey || '' };
+      s = {
+        ...s,
+        sttKey: accountKey || s.sttKey || '',
+        sttUrl: (s.sttUrl || shsmsDefaultBaseUrl()).replace(/\/+$/, ''),
+        sttModel: s.sttModel || SHSMS_DEFAULT_MODEL,
+      };
     }
     const b = await this.billed(s);
     if (b) return b;
@@ -544,11 +621,21 @@ export class AiService implements OnModuleInit {
     };
   }
 
-  /** The analysis model to use; falls back to the AI receptionist's OpenAI key when analysis has no key of its own. */
+  /** The analysis model to use; SHSMS uses shared sms.token; else falls back to AI receptionist OpenAI key. */
   private async effectiveLlm(tenantId?: string | null): Promise<AiSettings> {
-    const s = await this.settings(tenantId);
+    let s = await this.settings(tenantId);
+    if (s.llmProvider === 'shsms') {
+      const accountKey = await readShsmsAccountKey(this.db, tenantId);
+      s = {
+        ...s,
+        llmKey: accountKey || s.llmKey || '',
+        llmUrl: (s.llmUrl || s.sttUrl || shsmsDefaultBaseUrl()).replace(/\/+$/, ''),
+        llmModel: s.llmModel || SHSMS_DEFAULT_MODEL,
+      };
+    }
     const b = await this.billed(s);
     if (b) return b;
+    if (s.llmProvider === 'shsms') return s;
     const hasOwn = s.llmProvider === 'keywords' || !!s.llmKey || (s.llmProvider === 'claude' && !!s.llmUrl);
     if (hasOwn) return s;
     const agent = await readSetting(this.db, 'aiagent', tenantId);
@@ -763,6 +850,12 @@ export class AiController {
 
   @Put()
   save(@Body() b: any, @CurrentUser() me: Me) { return this.ai.save(b, me); }
+
+  /** SHSMS catalog: GET {base}/api/v1/ai/models (proxied with shared sms.token). */
+  @Get('shsms/models')
+  shsmsModels(@CurrentUser() me: Me, @Query('base') base?: string) {
+    return this.ai.listShsmsModels(me, base);
+  }
 
   @Perm('vai', 'edit')
   @Post('test')

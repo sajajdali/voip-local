@@ -637,7 +637,7 @@ class LiveApp extends React.Component {
         card('vblack', 'لیست سیاه', I.block, 'مسدود کردن شماره‌های مزاحم و تماس ناشناس', n(s.blist) + ' شماره مسدود', null, R),
       ] },
       { title: 'یکپارچه‌سازی', sub: 'اتصال به سرویس‌های بیرونی', items: [
-        card('vai', 'هوش مصنوعی', I.ai, 'تبدیل گفتار به متن و تحلیل خودکار پیام‌ها: مدل، آدرس و کلید', ai ? (ai.enabled ? 'فعال · STT ' + (ai.sttProvider === 'shsms' ? 'SHSMS' : ai.sttProvider === 'openai' ? 'OpenAI' : ai.sttProvider === 'custom' ? 'اختصاصی' : 'خاموش') + ' · ' + (ai.llmProvider === 'claude' ? 'Claude' : ai.llmProvider === 'openai' ? 'OpenAI-سازگار' : 'کلیدواژه‌ای') : 'غیرفعال') : '…', ai && ai.enabled ? ok : off, K),
+        card('vai', 'هوش مصنوعی', I.ai, 'تبدیل گفتار به متن و تحلیل خودکار پیام‌ها: مدل، آدرس و کلید', ai ? (ai.enabled ? 'فعال · STT ' + (ai.sttProvider === 'shsms' ? 'SHSMS' : ai.sttProvider === 'openai' ? 'OpenAI' : ai.sttProvider === 'custom' ? 'اختصاصی' : 'خاموش') + ' · ' + (ai.llmProvider === 'shsms' ? 'SHSMS' : ai.llmProvider === 'claude' ? 'Claude' : ai.llmProvider === 'openai' ? 'OpenAI-سازگار' : 'کلیدواژه‌ای') : 'غیرفعال') : '…', ai && ai.enabled ? ok : off, K),
         card('vbook', 'نوبت‌دهی تلفنی', I.clock, 'اتصال به سامانه نوبت‌دهی کلینیک: آدرس دامنه، نام کاربری و رمز؛ کلید ۲ منوی IVR', bkg ? (bkg.enabled ? 'فعال · کد ' + (bkg.code || '—') + (s.bkgData.status.listening ? '' : ' · سرویس متوقف') : 'غیرفعال') : '…', bkg && bkg.enabled ? (s.bkgData.status.listening ? ok : '#b42318') : off, G),
         card('vcrm', 'سامانه بیماران (نام تماس‌گیرنده)', I.user, 'نمایش نام بیمار روی گوشی و در پنل، از API سامانه بیماران کلینیک', crm ? (crm.enabled ? 'فعال · ' + (s.crmData.status.named || 0).toLocaleString('fa-IR') + ' نام' : 'غیرفعال') : '…', crm && crm.enabled ? ok : off, K),
         card('usage', 'مصرف توکن هوش مصنوعی', I.coin, 'توکن و هزینه دلاری هر روز، هر بخش و هر مدل؛ جدول قیمت', 'گزارش مصرف', null, K),
@@ -3615,16 +3615,69 @@ class LiveApp extends React.Component {
   }
 
   // ---- «هوش مصنوعی» settings page
+  shsmsClientDefaultBase() {
+    try {
+      const h = String(window.location.hostname || '');
+      if (!h || h === 'localhost' || /^127\./.test(h) || /^192\.168\./.test(h) || /^10\./.test(h) || /^172\.(1[6-9]|2\d|3[0-1])\./.test(h)) {
+        return 'http://192.168.88.254:18432';
+      }
+    } catch (e) { /* ignore */ }
+    return 'https://shsms.ir';
+  }
+
   async loadAi() {
     try {
       const d = await api('/ai');
-      this.setState(st => ({ aiData: d, aiForm: st.aiForm && st.page === 'vai' && st.aiFormLoaded ? st.aiForm : { ...d.settings, sttKey: '', llmKey: '' }, aiFormLoaded: true }));
+      const defBase = (d.settings && d.settings.shsmsDefaultBaseUrl) || this.shsmsClientDefaultBase();
+      let formForModels = null;
+      this.setState(st => {
+        let form;
+        if (st.aiForm && st.page === 'vai' && st.aiFormLoaded) form = st.aiForm;
+        else {
+          form = { ...d.settings, sttKey: '', llmKey: '' };
+          if (form.sttProvider === 'shsms' && !(form.sttUrl || '').trim()) form.sttUrl = defBase;
+          if (form.llmProvider === 'shsms' && !(form.llmUrl || '').trim()) form.llmUrl = form.sttUrl || defBase;
+          if (form.llmProvider === 'shsms' && (!form.llmModel || form.llmModel === 'gpt-6-luna')) form.llmModel = 'GPT-6-Luna';
+        }
+        formForModels = form;
+        return { aiData: d, aiForm: form, aiFormLoaded: true, shsmsModels: st.shsmsModels || [], shsmsModelsBusy: false, shsmsModelsErr: '' };
+      });
+      if (formForModels && formForModels.enabled && (formForModels.sttProvider === 'shsms' || formForModels.llmProvider === 'shsms') && d.settings && d.settings.hasShsmsAccountKey) {
+        this.loadShsmsModels(formForModels.sttUrl || formForModels.llmUrl || defBase);
+      }
     } catch (e) { this.toast('بارگذاری تنظیمات هوش مصنوعی ناموفق بود: ' + e.message); }
+  }
+
+  async loadShsmsModels(base) {
+    const b = String(base || '').trim().replace(/\/+$/, '');
+    if (!b) return;
+    this.setState({ shsmsModelsBusy: true, shsmsModelsErr: '' });
+    try {
+      const q = '?base=' + encodeURIComponent(b);
+      const r = await api('/ai/shsms/models' + q);
+      const models = Array.isArray(r.models) ? r.models : [];
+      this.setState(st => {
+        const f = { ...(st.aiForm || {}) };
+        const names = new Set(models.map(m => m.name));
+        if (f.sttProvider === 'shsms' && f.sttModel && !names.has(f.sttModel) && models[0]) f.sttModel = models[0].name;
+        if (f.sttProvider === 'shsms' && !f.sttModel && models[0]) f.sttModel = (r.defaultModel && names.has(r.defaultModel)) ? r.defaultModel : models[0].name;
+        if (f.llmProvider === 'shsms' && f.llmModel && !names.has(f.llmModel) && models[0]) f.llmModel = models[0].name;
+        if (f.llmProvider === 'shsms' && !f.llmModel && models[0]) f.llmModel = (r.defaultModel && names.has(r.defaultModel)) ? r.defaultModel : models[0].name;
+        // Keep current value visible even if catalog temporarily omits it.
+        const extras = [];
+        if (f.sttProvider === 'shsms' && f.sttModel && !names.has(f.sttModel)) extras.push({ name: f.sttModel, title: '', label: f.sttModel });
+        if (f.llmProvider === 'shsms' && f.llmModel && !names.has(f.llmModel) && f.llmModel !== f.sttModel) extras.push({ name: f.llmModel, title: '', label: f.llmModel });
+        return { shsmsModels: extras.concat(models), shsmsModelsBusy: false, shsmsModelsErr: '', aiForm: f };
+      });
+    } catch (e) {
+      this.setState({ shsmsModelsBusy: false, shsmsModelsErr: e.message || 'بارگذاری مدل‌ها ناموفق بود' });
+    }
   }
 
   aiSettingsVals(s) {
     const d = s.aiData;
-    const f = s.aiForm || { enabled: false, sttProvider: 'shsms', sttUrl: '', sttKey: '', sttModel: 'GPT-6-Luna', sttLanguage: 'fa', sttPrompt: 'این فایل صوتی را به متن فارسی تبدیل کن', llmProvider: 'openai', llmUrl: 'https://api.openai.com/v1', llmKey: '', llmModel: 'gpt-6-luna', analyzeVoicemail: true, analyzeCalls: false, minSeconds: 3 };
+    const defBase = (d && d.settings && d.settings.shsmsDefaultBaseUrl) || this.shsmsClientDefaultBase();
+    const f = s.aiForm || { enabled: false, sttProvider: 'shsms', sttUrl: defBase, sttKey: '', sttModel: 'GPT-6-Luna', sttLanguage: 'fa', sttPrompt: 'این فایل صوتی را به متن فارسی تبدیل کن', llmProvider: 'shsms', llmUrl: defBase, llmKey: '', llmModel: 'GPT-6-Luna', analyzeVoicemail: true, analyzeCalls: false, minSeconds: 3 };
     const setF = o => this.setState({ aiForm: { ...f, ...o } });
     const tg = on => ({ bg: on ? '#8DC63F' : '#d9dad6', j: on ? 'flex-end' : 'flex-start' });
     const st = d ? d.status : null;
@@ -3649,10 +3702,12 @@ class LiveApp extends React.Component {
     const persist = async () => { const r = await api('/ai', f, 'PUT'); this.setState(x => ({ aiData: { ...(x.aiData || {}), settings: r }, aiForm: { ...f, sttKey: '', llmKey: '' } })); return r; };
     const isClaude = f.llmProvider === 'claude';
     const isShsms = f.sttProvider === 'shsms';
+    const isLlmShsms = f.llmProvider === 'shsms';
+    const usesShsms = isShsms || isLlmShsms;
     const hasSharedKey = !!(d && d.settings && d.settings.hasShsmsAccountKey);
-    const keyHint = (d && d.settings && (d.settings.sttKeyHint || d.settings.shsmsAccountKeyHint)) || '';
+    const keyHint = (d && d.settings && (d.settings.sttKeyHint || d.settings.shsmsAccountKeyHint || d.settings.llmKeyHint)) || '';
     const sttHelp = isShsms
-      ? 'آدرس پایه باید از سرور Neuron در دسترس باشد (مثلاً http://192.168.88.254:18432 روی شبکه دفتر). از 127.0.0.1 استفاده نکنید مگر SHSMS روی همین میزبان باشد. کلید API فقط در تنظیمات پیامک ذخیره می‌شود.'
+      ? 'آدرس پایه پیش‌فرض: شبکه دفتر ' + defBase + ' یا در سرور عمومی https://shsms.ir — قابل ویرایش است. از 127.0.0.1 استفاده نکنید مگر SHSMS روی همین میزبان باشد. مدل را از فهرست SHSMS انتخاب کنید؛ کلید فقط در تنظیمات پیامک است.'
       : f.sttProvider === 'openai' ? 'پیشنهاد: gpt-transcribe (دقیق‌ترین مدل OpenAI برای فارسی). هر سرویسی که API تبدیل گفتار OpenAI را پشتیبانی کند قابل استفاده است؛ آدرس پایه معمولاً به /v1 ختم می‌شود.'
       : f.sttProvider === 'custom' ? 'فایل با فیلد file و زبان با فیلد language ارسال می‌شود؛ پاسخ باید JSON شامل text (و در صورت امکان confidence) باشد.'
       : 'بدون تبدیل گفتار، پیام‌ها تحلیل نمی‌شوند.';
@@ -3661,15 +3716,27 @@ class LiveApp extends React.Component {
         try { history.replaceState(null, '', '#vsms'); window.scrollTo(0, 0); } catch (e) { /* ignore */ }
       });
     };
-    const requireSharedKey = () => {
-      if (!isShsms || hasSharedKey) return false;
+    const requireSharedKey = (forLlm) => {
+      if (!f.enabled) return false;
+      const need = forLlm ? isLlmShsms : (isShsms || isLlmShsms);
+      if (!need || hasSharedKey) return false;
       this.toast('ابتدا کلید SHSMS را در تنظیمات پیامک وارد کنید');
       goSmsSettings();
       return true;
     };
+    const shsmsBaseForModels = () => (isShsms ? (f.sttUrl || '') : '') || (isLlmShsms ? (f.llmUrl || '') : '') || defBase;
+    const reloadShsmsModels = () => {
+      if (requireSharedKey(true)) return;
+      const base = shsmsBaseForModels();
+      if (!String(base || '').trim()) { this.toast('آدرس پایه SHSMS را وارد کنید'); return; }
+      this.loadShsmsModels(base);
+    };
     const runTest = async stt => {
-      if (requireSharedKey()) return;
+      if (requireSharedKey(false)) return;
       if (isShsms && !(f.sttUrl || '').trim()) { this.toast('آدرس پایه SHSMS را وارد کنید'); return; }
+      if (isLlmShsms && !(f.llmUrl || '').trim()) { this.toast('آدرس پایه SHSMS برای تحلیل را وارد کنید'); return; }
+      if (isShsms && !(f.sttModel || '').trim()) { this.toast('مدل تبدیل گفتار SHSMS را انتخاب کنید'); return; }
+      if (isLlmShsms && !(f.llmModel || '').trim()) { this.toast('مدل تحلیل SHSMS را انتخاب کنید'); return; }
       this.setState({ aiBusy: stt ? 'در حال تبدیل گفتار و تحلیل…' : 'در حال تحلیل متن…', aiTest: null });
       try { await persist(); const r = await api('/ai/test', { text: s.aiSample || undefined, stt }); this.setState({ aiTest: r, aiBusy: '' }); }
       catch (e) { this.setState({ aiBusy: '', aiTest: { analysisError: e.message } }); }
@@ -3678,58 +3745,108 @@ class LiveApp extends React.Component {
       try { const r = await api('/ai/requeue', { days: 7, failed }); this.toast(r.queued + ' مورد به صف تحلیل اضافه شد'); setTimeout(() => this.loadAi(), 3000); }
       catch (e) { this.toast(e.message); }
     };
+    const modelOpts = (s.shsmsModels || []).slice();
     return { ai2: {
-      f, onT: tg(f.enabled), onLabel: f.enabled ? 'فعال' : 'غیرفعال', tog: () => setF({ enabled: !f.enabled }),
+      f, onT: tg(f.enabled), onLabel: f.enabled ? 'فعال' : 'غیرفعال',
+      tog: () => {
+        const on = !f.enabled;
+        setF({ enabled: on });
+        if (on && usesShsms && hasSharedKey) setTimeout(() => this.loadShsmsModels(shsmsBaseForModels()), 0);
+      },
+      showAiProviders: !!f.enabled, hideAiProviders: !f.enabled,
       vmT: tg(f.analyzeVoicemail), togVm: () => setF({ analyzeVoicemail: !f.analyzeVoicemail }), callT: tg(f.analyzeCalls), togCall: () => setF({ analyzeCalls: !f.analyzeCalls }),
-      set: Object.fromEntries(['sttUrl', 'sttKey', 'sttModel', 'sttLanguage', 'sttPrompt', 'llmUrl', 'llmKey', 'llmModel', 'minSeconds'].map(k => [k, e => setF({ [k]: e.target.value })]).concat([
+      set: Object.fromEntries(['sttUrl', 'sttKey', 'sttModel', 'sttLanguage', 'sttPrompt', 'llmUrl', 'llmKey', 'llmModel', 'minSeconds'].map(k => [k, e => {
+        const v = e.target.value;
+        const patch = { [k]: v };
+        setF(patch);
+        if ((k === 'sttUrl' || k === 'llmUrl') && usesShsms && String(v || '').trim()) {
+          clearTimeout(this._shsmsModelsTimer);
+          this._shsmsModelsTimer = setTimeout(() => this.loadShsmsModels(v), 600);
+        }
+      }]).concat([
         ['sttProvider', e => {
           const v = e.target.value;
           const patch = { sttProvider: v };
           if (v === 'shsms') {
             if (!f.sttModel || /transcribe|whisper/i.test(f.sttModel)) patch.sttModel = 'GPT-6-Luna';
             if (!f.sttPrompt) patch.sttPrompt = 'این فایل صوتی را به متن فارسی تبدیل کن';
-            if (/api\.openai\.com/i.test(f.sttUrl || '')) patch.sttUrl = '';
+            if (!f.sttUrl || !f.sttUrl.trim() || /api\.openai\.com/i.test(f.sttUrl || '')) patch.sttUrl = defBase;
             patch.sttKey = '';
           } else if (v === 'openai') {
-            if (!f.sttUrl || !f.sttUrl.trim()) patch.sttUrl = 'https://api.openai.com/v1';
+            if (!f.sttUrl || !f.sttUrl.trim() || /192\.168\.|shsms\.ir/i.test(f.sttUrl || '')) patch.sttUrl = 'https://api.openai.com/v1';
             if (!f.sttModel || f.sttModel === 'GPT-6-Luna') patch.sttModel = 'gpt-transcribe';
           }
           setF(patch);
+          if (v === 'shsms') setTimeout(() => this.loadShsmsModels(patch.sttUrl || defBase), 0);
         }],
         ['llmProvider', e => {
-          const v = e.target.value; setF({ llmProvider: v, llmModel: v === 'claude' && !/^claude-/.test(f.llmModel) ? 'claude-haiku-5-5' : v === 'openai' && /^claude-/.test(f.llmModel) ? 'gpt-6-luna' : f.llmModel, llmUrl: v === 'openai' && !f.llmUrl ? 'https://api.openai.com/v1' : v === 'claude' && /api\.openai\.com/.test(f.llmUrl) ? '' : f.llmUrl });
+          const v = e.target.value;
+          const patch = { llmProvider: v, llmKey: v === 'shsms' ? '' : f.llmKey };
+          if (v === 'shsms') {
+            patch.llmModel = (!f.llmModel || /^gpt-6-luna$/i.test(f.llmModel) || /^claude-/.test(f.llmModel)) ? 'GPT-6-Luna' : f.llmModel;
+            patch.llmUrl = (!f.llmUrl || /api\.openai\.com|anthropic\.com/i.test(f.llmUrl || '')) ? (f.sttUrl || defBase) : f.llmUrl;
+          } else if (v === 'claude') {
+            if (!/^claude-/.test(f.llmModel || '')) patch.llmModel = 'claude-haiku-5-5';
+            if (/api\.openai\.com|shsms\.ir|192\.168\./i.test(f.llmUrl || '')) patch.llmUrl = '';
+          } else if (v === 'openai') {
+            if (!f.llmModel || f.llmModel === 'GPT-6-Luna' || /^claude-/.test(f.llmModel || '')) patch.llmModel = 'gpt-6-luna';
+            if (!f.llmUrl || /shsms\.ir|192\.168\.|anthropic\.com/i.test(f.llmUrl || '')) patch.llmUrl = 'https://api.openai.com/v1';
+          }
+          setF(patch);
+          if (v === 'shsms') setTimeout(() => this.loadShsmsModels(patch.llmUrl || defBase), 0);
         }],
       ])),
       sttUrlLabel: f.sttProvider === 'custom' ? 'آدرس کامل سرویس (فایل صوتی با POST ارسال می‌شود)' : isShsms ? 'آدرس پایه SHSMS' : 'آدرس پایه API',
-      sttUrlPh: isShsms ? 'http://192.168.88.254:18432' : 'https://api.openai.com/v1',
+      sttUrlPh: isShsms ? defBase : 'https://api.openai.com/v1',
       sttKeyLabel: 'کلید / توکن',
       sttKeyPh: d && d.settings.hasSttKey ? 'ذخیره‌شده (' + d.settings.sttKeyHint + ')' : 'sk-…',
       sttModelPh: isShsms ? 'GPT-6-Luna' : 'gpt-transcribe',
       sttHelp,
       shsmsKeyOk: isShsms && hasSharedKey,
       shsmsKeyMissing: isShsms && !hasSharedKey,
+      llmShsmsKeyOk: isLlmShsms && hasSharedKey,
+      llmShsmsKeyMissing: isLlmShsms && !hasSharedKey,
       shsmsKeyStatus: hasSharedKey
         ? ('کلید SHSMS از تنظیمات پیامک متصل است' + (keyHint ? ' (' + keyHint + ')' : '') + '.')
-        : 'کلید SHSMS ذخیره نشده. یک‌بار در تنظیمات پیامک وارد کنید؛ همان کلید برای پیامک و تبدیل گفتار استفاده می‌شود.',
+        : 'کلید SHSMS ذخیره نشده. یک‌بار در تنظیمات پیامک وارد کنید؛ همان کلید برای پیامک، تبدیل گفتار و تحلیل استفاده می‌شود.',
       goSmsSettings,
       showSttKeyField: !isShsms && f.sttProvider !== 'none',
-      isLlm: f.llmProvider !== 'keywords', isClaude,
+      showSttModelInput: !isShsms && f.sttProvider !== 'none',
+      isLlm: f.llmProvider !== 'keywords', isClaude, isLlmShsms,
+      showLlmKeyField: f.llmProvider !== 'keywords' && !isLlmShsms,
+      showLlmModelInput: f.llmProvider !== 'keywords' && !isLlmShsms,
+      showLlmModelChips: f.llmProvider === 'openai' || f.llmProvider === 'claude',
       models: chips(isClaude ? CLAUDE_MODELS : OPENAI_MODELS, 'llmModel'),
       isSttOpenai: f.sttProvider === 'openai', isSttShsms: isShsms, showSttLanguage: f.sttProvider !== 'shsms' && f.sttProvider !== 'none',
       sttModels: chips(STT_MODELS, 'sttModel'),
-      llmUrlLabel: isClaude ? 'آدرس API (اختیاری؛ خالی = آدرس رسمی Anthropic)' : 'آدرس پایه API',
-      llmUrlPh: isClaude ? 'https://api.anthropic.com' : 'https://api.example.com/v1',
+      shsmsModelOptions: modelOpts,
+      shsmsModelsPlaceholder: s.shsmsModelsBusy ? 'در حال دریافت مدل‌ها…' : (s.shsmsModelsErr ? 'خطا در دریافت مدل‌ها' : (modelOpts.length ? 'انتخاب مدل' : (hasSharedKey ? 'بارگذاری مدل‌ها…' : 'ابتدا کلید پیامک را ذخیره کنید'))),
+      shsmsModelsBtn: s.shsmsModelsBusy ? '…' : 'بروزرسانی',
+      reloadShsmsModels,
+      llmUrlLabel: isLlmShsms ? 'آدرس پایه SHSMS' : (isClaude ? 'آدرس API (اختیاری؛ خالی = آدرس رسمی Anthropic)' : 'آدرس پایه API'),
+      llmUrlPh: isLlmShsms ? defBase : (isClaude ? 'https://api.anthropic.com' : 'https://api.example.com/v1'),
       llmKeyPh: d && d.settings.hasLlmKey ? 'ذخیره‌شده (' + d.settings.llmKeyHint + ')' : (isClaude ? 'sk-ant-…' : 'sk-…'),
-      llmHelp: isClaude ? 'پیشنهاد: Claude Haiku 5.5 (ارزان). اگر مدل به دلیل سیاست‌های ایمنی از پاسخ خودداری کند، درخواست خودکار با مدل جایگزین پیشنهادی Anthropic تکرار می‌شود.' : f.llmProvider === 'openai' ? 'پیشنهاد: GPT-6 Luna (ارزان و برای خلاصه و دسته‌بندی کافی). هر سرویس سازگار با API گفتگوی OpenAI که خروجی JSON پشتیبانی کند هم قابل استفاده است.' : 'دسته‌بندی ساده با کلیدواژه‌های فارسی؛ دقت کمتر، بدون هزینه و بدون ارسال داده به بیرون.',
+      llmHelp: isLlmShsms
+        ? 'تحلیل از طریق SHSMS با همان کلید پیامک. مدل را از فهرست انتخاب کنید (نه تایپ آزاد). آدرس پیش‌فرض مثل تبدیل گفتار است و قابل ویرایش می‌ماند.'
+        : isClaude ? 'پیشنهاد: Claude Haiku 5.5 (ارزان). اگر مدل به دلیل سیاست‌های ایمنی از پاسخ خودداری کند، درخواست خودکار با مدل جایگزین پیشنهادی Anthropic تکرار می‌شود.'
+        : f.llmProvider === 'openai' ? 'پیشنهاد: GPT-6 Luna (ارزان و برای خلاصه و دسته‌بندی کافی). هر سرویس سازگار با API گفتگوی OpenAI که خروجی JSON پشتیبانی کند هم قابل استفاده است.'
+        : 'دسته‌بندی ساده با کلیدواژه‌های فارسی؛ دقت کمتر، بدون هزینه و بدون ارسال داده به بیرون.',
       sample: s.aiSample != null ? s.aiSample : 'سلام وقت بخیر، هفته پیش عمل بینی کردم و از دیشب ورم و درد دارم، لطفاً هرچه زودتر با من تماس بگیرید.',
       setSample: e => this.setState({ aiSample: e.target.value }),
       save: async () => {
-        if (requireSharedKey()) return;
-        if (isShsms && !(f.sttUrl || '').trim()) { this.toast('آدرس پایه SHSMS را وارد کنید'); return; }
+        if (f.enabled) {
+          if (requireSharedKey(false)) return;
+          if (isShsms && !(f.sttUrl || '').trim()) { this.toast('آدرس پایه SHSMS را وارد کنید'); return; }
+          if (isLlmShsms && !(f.llmUrl || '').trim()) { this.toast('آدرس پایه SHSMS برای تحلیل را وارد کنید'); return; }
+          if (isShsms && !(f.sttModel || '').trim()) { this.toast('مدل تبدیل گفتار SHSMS را انتخاب کنید'); return; }
+          if (isLlmShsms && !(f.llmModel || '').trim()) { this.toast('مدل تحلیل SHSMS را انتخاب کنید'); return; }
+        }
         try { const r = await persist(); this.toast(r.enabled ? 'تنظیمات هوش مصنوعی ذخیره شد؛ تحلیل خودکار فعال است' : 'تنظیمات ذخیره شد (تحلیل خودکار خاموش است)'); }
         catch (e) { this.toast('ذخیره ناموفق بود: ' + e.message); }
       },
-      testLlm: () => runTest(false), testStt: () => runTest(true), testBusy: s.aiBusy || '',
+      testLlm: () => { if (!f.enabled) { this.toast('ابتدا تحلیل خودکار را روشن کنید'); return; } runTest(false); },
+      testStt: () => { if (!f.enabled) { this.toast('ابتدا تحلیل خودکار را روشن کنید'); return; } runTest(true); },
+      testBusy: s.aiBusy || '',
       hasResult: result.length > 0, result,
       kpis: [
         { label: 'تحلیل‌شده', value: st ? st.done : '…', color: '#3d6a0c' },
