@@ -3638,7 +3638,7 @@ class LiveApp extends React.Component {
     const isClaude = f.llmProvider === 'claude';
     const isShsms = f.sttProvider === 'shsms';
     const sttHelp = isShsms
-      ? 'پیش‌فرض Neuron: سرویس SHSMS روی شبکه محلی. آدرس پایه باید از سرور Neuron در دسترس باشد (مثلاً IP مک/LAN و پورت، نه 127.0.0.1 مگر SHSMS روی همین میزبان باشد). کلید با هدر X-API-Key ارسال می‌شود؛ مدل پیشنهادی GPT-6-Luna است. هر مستأجر می‌تواند آدرس و کلید خودش را تنظیم کند.'
+      ? 'پیش‌فرض Neuron: SHSMS روی شبکهٔ محلی. آدرس پایه را طوری بگذارید که از سرور Neuron (۱۹۲.۱۶۸.۸۹.۵۰) باز شود — نه ۱۲۷.۰.۰.۱. وقتی مک روی سوئیچ دفتر باشد معمولاً چیزی شبیه http://192.168.88.254:18432؛ آدرس فعلی مک روی USB (مثلاً ۱۹۲.۱۶۸.۱.۲) از Neuron دیده نمی‌شود تا مسیر شبکه درست شود. کلید با X-API-Key؛ مدل GPT-6-Luna؛ هر مستأجر می‌تواند آدرس و کلید خودش را بگذارد.'
       : f.sttProvider === 'openai' ? 'پیشنهاد: gpt-transcribe (دقیق‌ترین مدل OpenAI برای فارسی). هر سرویسی که API تبدیل گفتار OpenAI را پشتیبانی کند (مثل OpenAI یا سرویس‌های واسط داخلی) قابل استفاده است؛ آدرس پایه معمولاً به /v1 ختم می‌شود.'
       : f.sttProvider === 'custom' ? 'فایل با فیلد file و زبان با فیلد language ارسال می‌شود؛ پاسخ باید JSON شامل text (و در صورت امکان confidence) باشد.'
       : 'بدون تبدیل گفتار، پیام‌ها تحلیل نمی‌شوند.';
@@ -3664,7 +3664,7 @@ class LiveApp extends React.Component {
         }],
       ])),
       sttUrlLabel: f.sttProvider === 'custom' ? 'آدرس کامل سرویس (فایل صوتی با POST ارسال می‌شود)' : isShsms ? 'آدرس پایه SHSMS (قابل دسترس از Neuron)' : 'آدرس پایه API',
-      sttUrlPh: isShsms ? 'http://192.168.x.x:18432' : 'https://api.openai.com/v1',
+      sttUrlPh: isShsms ? 'http://192.168.88.254:18432' : 'https://api.openai.com/v1',
       sttKeyLabel: isShsms ? 'کلید API (X-API-Key)' : 'کلید / توکن',
       sttKeyPh: d && d.settings.hasSttKey ? 'ذخیره‌شده (' + d.settings.sttKeyHint + ')' : (isShsms ? 'کلید SHSMS…' : 'sk-…'),
       sttModelPh: isShsms ? 'GPT-6-Luna' : 'gpt-transcribe',

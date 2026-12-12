@@ -8276,7 +8276,7 @@ export default function AppView({ vm }) {
                 </label>
                 <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82"}}>
                   {vm.ai2?.sttUrlLabel}
-                  <input value={vm.ai2?.f?.sttUrl} onChange={vm.ai2?.set?.sttUrl} placeholder={vm.ai2?.sttUrlPh} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "10px 12px", fontSize: "13px", outline: "none", background: "#fff", color: "#16213A", fontFamily: "inherit", width: "100%", direction: "ltr", textAlign: "left"}} />
+                  <input value={vm.ai2?.f?.sttUrl} onChange={vm.ai2?.set?.sttUrl} placeholder={vm.ai2?.sttUrlPh} title="از Neuron باید باز شود؛ دفتر: 192.168.88.254:18432 · مک فعلی USB: 192.168.1.2:18432 (فعلاً از .50 دیده نمی‌شود)" style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "10px 12px", fontSize: "13px", outline: "none", background: "#fff", color: "#16213A", fontFamily: "inherit", width: "100%", direction: "ltr", textAlign: "left"}} />
                 </label>
                 <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82"}}>
                   {vm.ai2?.sttKeyLabel}

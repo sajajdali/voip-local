@@ -121,7 +121,7 @@ describe('AiService SHSMS transcribe', () => {
     assert.match(seen[0].body, /name="model"\r\n\r\nGPT-6-Luna/);
     assert.match(seen[0].body, /name="prompt"/);
     assert.match(seen[0].body, /name="attachments\[\]"/);
-    assert.match(seen[0].body, /name="max_tokens"\r\n\r\n512/);
+    assert.match(seen[0].body, /name="max_tokens"\r\n\r\n1024/);
     fs.unlinkSync(wav);
   });
 

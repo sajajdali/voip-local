@@ -32,6 +32,13 @@ CLINIC_API_TOKEN=
 CLINIC_LOOKUP_PATH=/patients?mobile={phone}
 # Persian speech-to-text service (POST multipart file -> {text, confidence}). Empty = AI analysis pending.
 STT_URL=
+# SHSMS STT (default provider). Base must be reachable from this host — never 127.0.0.1 unless SHSMS is local.
+# Office LAN (historical Mac on voip switch): http://192.168.88.254:18432
+# Current Mac USB LAN example (not reachable from 192.168.89.50 yet): http://192.168.1.2:18432
+SHSMS_BASE_URL=
+SHSMS_API_KEY=
+SHSMS_SINA_API_KEY=
+SHSMS_SINA_BASE_URL=
 ENV
   chmod 640 $ETC/api.env; chgrp asterisk $ETC/api.env
 fi

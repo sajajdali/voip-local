@@ -13,7 +13,7 @@ import { BillingService } from './billing';
 import { UsageService, usageCtx, wavSeconds } from './usage';
 import { PrismaService } from './prisma.service';
 import {
-  SHSMS_DEFAULT_MODEL, SHSMS_DEFAULT_PROMPT, audioMimeAndName, parseShsmsTranscript, shsmsChatUrl, shsmsSttDefaults,
+  SHSMS_DEFAULT_MODEL, SHSMS_DEFAULT_MAX_TOKENS, SHSMS_DEFAULT_PROMPT, audioMimeAndName, parseShsmsTranscript, shsmsChatUrl, shsmsSttDefaults,
 } from './shsms';
 import { bootstrapShsmsFromEnv } from './shsms-bootstrap';
 
@@ -368,12 +368,16 @@ export class AiService implements OnModuleInit {
     const fd = new FormData();
     fd.append('model', (s.sttModel || SHSMS_DEFAULT_MODEL).trim() || SHSMS_DEFAULT_MODEL);
     fd.append('prompt', (s.sttPrompt || SHSMS_DEFAULT_PROMPT).trim() || SHSMS_DEFAULT_PROMPT);
-    fd.append('max_tokens', '512');
+    fd.append('max_tokens', String(SHSMS_DEFAULT_MAX_TOKENS));
     fd.append('attachments[]', new Blob([audio], { type: mime }), name);
     const headers: Record<string, string> = { Accept: 'application/json', 'X-API-Key': s.sttKey };
     const r = await fetch(url, { method: 'POST', headers, body: fd, signal: AbortSignal.timeout(300e3) });
     if (!r.ok) throw await upstreamError('سرویس تبدیل گفتار SHSMS', r);
     const d: any = await r.json().catch(() => ({}));
+    if (d.status === 'failed' || d.error) {
+      const err = typeof d.error === 'string' ? d.error : (d.error?.message || d.content || 'خطای SHSMS');
+      throw new Error('سرویس تبدیل گفتار SHSMS: ' + String(err).slice(0, 200));
+    }
     const text = parseShsmsTranscript(d);
     this.usage.record({
       kind: 'stt', model: s.sttModel || SHSMS_DEFAULT_MODEL, seconds: wavSeconds(audio),

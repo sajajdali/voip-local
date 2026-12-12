@@ -2,7 +2,17 @@
 
 export const SHSMS_DEFAULT_MODEL = 'GPT-6-Luna';
 export const SHSMS_DEFAULT_PROMPT = 'این فایل صوتی را به متن فارسی تبدیل کن';
+/** GPT-6-Luna STT often returns empty content with finish_reason=length below ~1024. */
+export const SHSMS_DEFAULT_MAX_TOKENS = 1024;
 export const SHSMS_CHAT_PATH = '/api/v1/ai/chat';
+
+/** Documented LAN bases (Neuron must use a reachable one — never 127.0.0.1 from .50). */
+export const SHSMS_URL_HINTS = {
+  /** Current Mac USB LAN bind (as of 2026-12-12); Neuron 192.168.89.50 cannot reach this subnet yet. */
+  macUsbLan: 'http://192.168.1.2:18432',
+  /** Historical office LAN host for SHSMS when the Mac is on the voip switch. */
+  officeLanHistorical: 'http://192.168.88.254:18432',
+};
 
 /** Build the chat endpoint from a configurable base URL (LAN-reachable from Neuron). */
 export function shsmsChatUrl(base: string): string {

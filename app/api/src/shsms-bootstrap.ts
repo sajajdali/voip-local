@@ -1,11 +1,14 @@
 /**
  * Apply SHSMS STT defaults to platform and/or tenant «سینا» without committing secrets.
- * Keys come from env (or an operator pasting into the AI settings UI).
+ * Keys come from `/etc/callcenter/api.env` on Neuron (or an operator pasting into the AI settings UI).
+ * Never put plaintext keys in git.
  *
  * Env (optional, never logged):
- *   SHSMS_BASE_URL       — LAN-reachable base, e.g. http://192.168.89.20:18432
+ *   SHSMS_BASE_URL       — LAN-reachable from Neuron .50 (configurable).
+ *                          Current Mac USB LAN example: http://192.168.1.2:18432 (not reachable from .50 yet).
+ *                          Office LAN when Mac is on voip switch (historical): http://192.168.88.254:18432
  *   SHSMS_API_KEY        — platform default key (all tenants that inherit platform AI)
- *   SHSMS_SINA_API_KEY   — optional override key for tenant id/slug «sina»
+ *   SHSMS_SINA_API_KEY   — dedicated key for tenant سینا (minted as voip-sina-stt; see Project store shsms-sina-key.md)
  *   SHSMS_SINA_BASE_URL  — optional override base for سینا
  */
 import { Logger } from '@nestjs/common';
