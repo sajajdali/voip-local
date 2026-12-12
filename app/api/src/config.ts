@@ -130,6 +130,11 @@ export class ConfigStore {
         const prefixed = prefixTenantCollection(t.id, key, data);
         if (ARRAY_KEYS.includes(key as any) && Array.isArray(prefixed)) mergeArr(key, prefixed);
         else if (key === 'fmes' && typeof prefixed === 'object') mergeObj(key, prefixed);
+        else if (key === 'survey' && prefixed && typeof prefixed === 'object') {
+          // Per-tenant post-call survey (cc-survey-<tenantId>); platform survey stays for non-tenant calls.
+          base.tenantSurveys = base.tenantSurveys || {};
+          base.tenantSurveys[t.id] = prefixed;
+        }
         else if (key === 'prefagent' && prefixed && typeof prefixed === 'object') {
           // Stamp ring timeout + no-agent announce onto this tenant's queues (per-tenant dialplan).
           const ringSec = Math.max(5, Math.min(120, Math.round(+(prefixed as any).ringSec || 40)));

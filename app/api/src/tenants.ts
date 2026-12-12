@@ -18,6 +18,7 @@ import { resyncTenantOutbound, syncDidOutbound } from './tenant-outbound';
 import {
   countMapFromGroup, laterDate, maxDateMapFromGroup,
 } from './tenant-admin-table';
+import { seedTenantDefaults } from './tenant-defaults';
 
 export {
   filterTenantAdminRows, expiryTone, msUntilExpiry,
@@ -638,20 +639,39 @@ export class TenantsController {
     }
     // Auto outbound/CLI rows for every assigned DID (31985 pool trunk only).
     await this.tenants.resyncOutbound(t.id, me.id).catch(() => null);
+    // Fixed welcome + IVR + operator survey voices (same assets for every new tenant).
+    let defaults: Awaited<ReturnType<typeof seedTenantDefaults>> | null = null;
+    let defaultsError: string | null = null;
+    try {
+      defaults = await seedTenantDefaults(this.db, t.id, {
+        setDefaultDest: !defaultDest,
+        byUserId: me.id,
+      });
+      this.tenants.resetTenantCache(t.id);
+    } catch (e: any) {
+      defaultsError = e?.message || String(e);
+    }
     await this.db.auditLog.create({
       data: {
         userId: me.id, userName: me.name, action: 'tenant.create', target: t.slug,
-        detail: { id: t.id, name, features, dids, username, planPeriod, priceToman, expiresAt } as any,
+        detail: {
+          id: t.id, name, features, dids, username, planPeriod, priceToman, expiresAt,
+          defaults: defaults ? { soundIds: defaults.soundIds, ivrId: defaults.ivrId, defaultDest: defaults.defaultDest } : null,
+          defaultsError,
+        } as any,
       },
     });
     await this.tenants.reapply().catch(() => null);
     const didLabel = dids.map(faDid).join('، ');
+    const destNote = defaults && !defaultDest ? ' · مقصد ورودی: منوی خوشامدگویی' : '';
     return {
       id: t.id, slug: t.slug, features, dids, planPeriod, planLabel: planLabel(planPeriod), priceToman, expiresAt,
       login: { url: 'https://voip.s8n.ir', username, password },
-      message: `مستأجر «${name}» ساخته شد. شماره ${didLabel} به کاربر ${username} اختصاص یافت · ورود در https://voip.s8n.ir`,
+      message: `مستأجر «${name}» ساخته شد. شماره ${didLabel} به کاربر ${username} اختصاص یافت${destNote} · ورود در https://voip.s8n.ir`,
       userDids: dids,
       userDidsLabel: `شماره‌های ${username}: ${didLabel}`,
+      defaults: defaults ? { soundIds: defaults.soundIds, ivrId: defaults.ivrId, defaultDest: defaults.defaultDest } : null,
+      defaultsError,
     };
   }
 

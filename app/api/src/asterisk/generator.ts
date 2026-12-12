@@ -11,6 +11,8 @@ export interface VoipConfig {
   /** Preferred agent before queue: ringSec default 40; noAgentSnd played when CID has no agent_id. */
   prefagent?: { ringSec?: number; noAgentSnd?: string };
   didRoutes?: { did: string; tenantId: string; dest: string; name?: string }[];
+  /** Per-tenant post-call survey configs (merged in ConfigStore.withDidRoutes). */
+  tenantSurveys?: Record<string, any>;
 }
 
 export interface Generated {
@@ -707,8 +709,20 @@ function dialplan(cfg: VoipConfig, opts: { hookUrl: string; hookSecret: string }
     'exten => cancel,1,Answer()', ' same => n,Wait(1)', ' same => n,AGI(agi://127.0.0.1:4573/cancelnotice)', ' same => n,Hangup()',
   ]);
 
-  // --- post-call survey: the operator hung up, the caller stays on the line and rates 1..5 per question
-  X('cc-survey', surveyLines(cfg));
+  // --- post-call survey: the operator hung up, the caller stays on the line and rates 1..5 per question.
+  // Tenant calls (CC_TENANT set) use that tenant's survey prompts when present; else platform survey.
+  X('cc-survey', [
+    'exten => s,1,GotoIf($["${CC_TENANT}"=""]?plat)',
+    ' same => n,GotoIf(${DIALPLAN_EXISTS(cc-survey-${CC_TENANT},s,1)}?tn)',
+    ' same => n(plat),Goto(cc-survey-plat,s,1)',
+    ' same => n(tn),Goto(cc-survey-${CC_TENANT},s,1)',
+  ]);
+  X('cc-survey-plat', surveyLines(cfg));
+  for (const [tid, sv] of Object.entries(cfg.tenantSurveys || {})) {
+    const id = sid(tid);
+    if (!id) continue;
+    X(`cc-survey-${id}`, surveyLines({ ...cfg, survey: sv }));
+  }
   // *77 from a desk phone: hear the survey exactly as callers do (nothing is recorded)
   X('cc-survey-test', ['exten => s,1,Answer()', ' same => n,Set(CC_DIR=in)', ' same => n,Set(CC_ANSTS=1)', ' same => n,Goto(cc-survey,s,1)']);
 
