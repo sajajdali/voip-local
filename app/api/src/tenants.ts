@@ -15,6 +15,14 @@ import {
   type StoragePackage,
 } from './tenant-storage';
 import { resyncTenantOutbound, syncDidOutbound } from './tenant-outbound';
+import {
+  countMapFromGroup, laterDate, maxDateMapFromGroup,
+} from './tenant-admin-table';
+
+export {
+  filterTenantAdminRows, expiryTone, msUntilExpiry,
+  type TenantAdminFilter, type TenantAdminSort,
+} from './tenant-admin-table';
 
 export { DID_POOL_MIN, DID_POOL_MAX, DID_POOL_PREFIX, isPoolDid, normalizePoolDid };
 
@@ -119,14 +127,38 @@ export class TenantsService {
   }
 
   async list() {
-    const [tenants, dids, users] = await Promise.all([
+    // Call = panel CDR rows (tenantId set on inbound/outbound). BookingLog result «booked» = نوبت ثبت‌شده.
+    // Storage used bytes are expensive (filesystem walk) — list only exposes quotaMb here.
+    const [tenants, dids, users, callGroups, bookedGroups, bookingGroups] = await Promise.all([
       this.db.tenant.findMany({ orderBy: { createdAt: 'asc' } }),
       this.db.didAssignment.findMany({
         orderBy: { did: 'asc' },
         include: { user: { select: { id: true, username: true, name: true } } },
       }),
       this.db.user.findMany({ where: { tenantId: { not: null } }, select: { id: true, username: true, name: true, role: true, active: true, tenantId: true } }),
+      this.db.call.groupBy({
+        by: ['tenantId'],
+        where: { tenantId: { not: null } },
+        _count: { _all: true },
+        _max: { startedAt: true },
+      }),
+      this.db.bookingLog.groupBy({
+        by: ['tenantId'],
+        where: { tenantId: { not: null }, result: 'booked' },
+        _count: { _all: true },
+      }),
+      this.db.bookingLog.groupBy({
+        by: ['tenantId'],
+        where: { tenantId: { not: null } },
+        _count: { _all: true },
+        _max: { at: true },
+      }),
     ]);
+    const callCountBy = countMapFromGroup(callGroups as any);
+    const appointmentCountBy = countMapFromGroup(bookedGroups as any);
+    const bookingLineCountBy = countMapFromGroup(bookingGroups as any);
+    const lastCallBy = maxDateMapFromGroup(callGroups as any, 'startedAt');
+    const lastBookingBy = maxDateMapFromGroup(bookingGroups as any, 'at');
     const byTenant = new Map<string, typeof dids>();
     for (const d of dids) {
       const list = byTenant.get(d.tenantId) || [];
@@ -153,6 +185,41 @@ export class TenantsService {
       const s = String(n);
       if (!assigned.has(s)) free.push(s);
     }
+    const mapped = tenants.map(t => {
+      const access = tenantAccess(t);
+      const quotaMb = (t as any).storageQuotaMb ?? DEFAULT_STORAGE_MB;
+      const tDids = (byTenant.get(t.id) || []).map(d => ({
+        id: d.id,
+        did: d.did,
+        note: d.note || '',
+        userId: d.userId || null,
+        username: d.user?.username || null,
+        userName: d.user?.name || null,
+      }));
+      const lastActivityAt = laterDate(lastCallBy.get(t.id) || null, lastBookingBy.get(t.id) || null);
+      return {
+        ...t,
+        features: cleanFeatures(t.features),
+        planPeriod: t.planPeriod || '1m',
+        planLabel: planLabel(t.planPeriod || '1m'),
+        priceToman: t.priceToman || 0,
+        expiresAt: t.expiresAt,
+        locked: access.locked,
+        expired: access.expired,
+        accessReason: access.reason,
+        accessOk: access.active,
+        storageQuotaMb: quotaMb,
+        callCount: callCountBy.get(t.id) || 0,
+        appointmentCount: appointmentCountBy.get(t.id) || 0,
+        bookingLineCount: bookingLineCountBy.get(t.id) || 0,
+        lastActivityAt,
+        dids: tDids,
+        users: (usersBy.get(t.id) || []).map(u => ({
+          id: u.id, username: u.username, name: u.name, role: u.role, active: u.active,
+          dids: didsByUser.get(u.id) || [],
+        })),
+      };
+    });
     return {
       pool: { prefix: DID_POOL_PREFIX, min: String(DID_POOL_MIN), max: String(DID_POOL_MAX), total: DID_POOL_MAX - DID_POOL_MIN + 1, free: free.length, assigned: assigned.size },
       freeSample: free.slice(0, 40),
@@ -160,36 +227,13 @@ export class TenantsService {
       featureLabels: TENANT_FEATURE_LABELS,
       planPeriods: PLAN_PERIODS,
       loginUrl: 'https://voip.s8n.ir',
-      tenants: tenants.map(t => {
-        const access = tenantAccess(t);
-        const quotaMb = (t as any).storageQuotaMb ?? DEFAULT_STORAGE_MB;
-        const tDids = (byTenant.get(t.id) || []).map(d => ({
-          id: d.id,
-          did: d.did,
-          note: d.note || '',
-          userId: d.userId || null,
-          username: d.user?.username || null,
-          userName: d.user?.name || null,
-        }));
-        return {
-          ...t,
-          features: cleanFeatures(t.features),
-          planPeriod: t.planPeriod || '1m',
-          planLabel: planLabel(t.planPeriod || '1m'),
-          priceToman: t.priceToman || 0,
-          expiresAt: t.expiresAt,
-          locked: access.locked,
-          expired: access.expired,
-          accessReason: access.reason,
-          accessOk: access.active,
-          storageQuotaMb: quotaMb,
-          dids: tDids,
-          users: (usersBy.get(t.id) || []).map(u => ({
-            id: u.id, username: u.username, name: u.name, role: u.role, active: u.active,
-            dids: didsByUser.get(u.id) || [],
-          })),
-        };
-      }),
+      statsNote: {
+        callCount: 'Call.tenantId groupBy — تماس‌های ثبت‌شده در پنل',
+        appointmentCount: 'BookingLog where result=booked — نوبت‌های موفق',
+        bookingLineCount: 'همه ردیف‌های BookingLog (خط نوبت‌دهی)',
+        storage: 'فقط سهمیه (quotaMb)؛ حجم مصرف‌شده در این لیست محاسبه نمی‌شود',
+      },
+      tenants: mapped,
     };
   }
 
