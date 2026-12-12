@@ -15,6 +15,7 @@ import { PrismaService } from './prisma.service';
 import {
   SHSMS_DEFAULT_MODEL, SHSMS_DEFAULT_MAX_TOKENS, SHSMS_DEFAULT_PROMPT, audioMimeAndName, parseShsmsTranscript, shsmsChatUrl, shsmsSttDefaults,
 } from './shsms';
+import { readShsmsAccountKey, shsmsAccountView } from './shsms-account';
 import { bootstrapShsmsFromEnv } from './shsms-bootstrap';
 
 export const CATEGORIES = [
@@ -68,7 +69,7 @@ export interface AiSettings {
 
 const STT_PROVIDERS = ['shsms', 'openai', 'custom', 'none'] as const;
 
-/** Providers that need an API key before transcription runs. */
+/** Providers that need an API key before transcription runs (SHSMS uses the shared sms.token). */
 function sttKeyMissing(s: AiSettings): boolean {
   if (s.sttProvider === 'none' || s.sttProvider === 'custom') return false;
   return !s.sttKey;
@@ -266,17 +267,35 @@ export class AiService implements OnModuleInit {
   async settings(tenantId?: string | null): Promise<AiSettings> {
     const k = scopeKey(tenantId);
     if (!this.caches.has(k)) {
-      // Tenants without their own copy inherit platform AI settings (SHSMS defaults when configured there).
-      const data = await readSetting(this.db, 'ai', tenantId, { fallbackPlatform: !!tenantId });
+      // Prefer tenant AI row; else inherit platform *preferences* (provider type, models) but never secrets.
+      const own = await readSetting(this.db, 'ai', tenantId);
+      let data: any = own;
+      if (data == null && tenantId) {
+        const plat = await readSetting(this.db, 'ai', null);
+        if (plat && typeof plat === 'object') {
+          const { sttKey: _sk, llmKey: _lk, ...prefs } = plat as any;
+          data = prefs;
+        }
+      }
       this.caches.set(k, { ...DEFAULTS, ...((data as any) || {}) });
     }
     return this.caches.get(k)!;
   }
 
-  publicView(s: AiSettings) {
+  async publicView(s: AiSettings, tenantId?: string | null) {
     const hint = (k: string) => (k ? '••••' + k.slice(-4) : '');
     const { sttKey, llmKey, ...rest } = s;
-    return { ...rest, hasSttKey: !!sttKey, sttKeyHint: hint(sttKey), hasLlmKey: !!llmKey, llmKeyHint: hint(llmKey) };
+    const account = await shsmsAccountView(this.db, tenantId);
+    return {
+      ...rest,
+      hasSttKey: s.sttProvider === 'shsms' ? account.hasKey : !!sttKey,
+      sttKeyHint: s.sttProvider === 'shsms' ? (account.hasKey ? '••••' + account.keyHint.replace(/^…/, '') : '') : hint(sttKey),
+      hasLlmKey: !!llmKey, llmKeyHint: hint(llmKey),
+      hasShsmsAccountKey: account.hasKey,
+      shsmsAccountKeyHint: account.keyHint,
+      shsmsUsesSharedKey: true,
+      shsmsReady: s.sttProvider !== 'shsms' || account.hasKey,
+    };
   }
 
   async save(b: any, me: Me) {
@@ -291,7 +310,8 @@ export class AiService implements OnModuleInit {
       sttModel: String(b.sttModel ?? cur.sttModel).trim() || defaultModel,
       sttLanguage: String(b.sttLanguage ?? cur.sttLanguage).trim() || 'fa',
       sttPrompt: String(b.sttPrompt ?? cur.sttPrompt ?? SHSMS_DEFAULT_PROMPT).trim() || SHSMS_DEFAULT_PROMPT,
-      sttKey: typeof b.sttKey === 'string' && b.sttKey.trim() ? b.sttKey.trim() : cur.sttKey,
+      // SHSMS key lives in sms settings (shared). Do not store a second copy on AI.
+      sttKey: provider === 'shsms' ? '' : (typeof b.sttKey === 'string' && b.sttKey.trim() ? b.sttKey.trim() : cur.sttKey),
       llmProvider: ['claude', 'openai', 'keywords'].includes(b.llmProvider) ? b.llmProvider : cur.llmProvider,
       llmUrl: url(b.llmUrl, cur.llmUrl), llmModel: String(b.llmModel ?? cur.llmModel).trim(),
       llmKey: typeof b.llmKey === 'string' && b.llmKey.trim() ? b.llmKey.trim() : cur.llmKey,
@@ -304,14 +324,19 @@ export class AiService implements OnModuleInit {
     if (next.llmProvider !== 'keywords' && !next.llmModel) throw new BadRequestException('نام مدل تحلیل را وارد کنید');
     if (next.llmProvider === 'openai' && !next.llmUrl) throw new BadRequestException('آدرس سرویس تحلیل را وارد کنید');
     if (next.sttProvider !== 'none' && !next.sttUrl) throw new BadRequestException('آدرس سرویس تبدیل گفتار را وارد کنید');
-    if (next.sttProvider === 'shsms' && !next.sttKey) throw new BadRequestException('کلید API سرویس SHSMS را وارد کنید');
+    if (next.sttProvider === 'shsms') {
+      const accountKey = await readShsmsAccountKey(this.db, me.tenantId);
+      if (!accountKey) throw new BadRequestException('ابتدا کلید SHSMS را در تنظیمات پیامک یک‌بار وارد کنید (همان کلید برای پیامک، تماس‌ها و هوش مصنوعی)');
+    } else if (next.sttProvider === 'openai' && !next.sttKey) {
+      // allow empty — may fall back to aiagent key at runtime
+    }
     await writeSetting(this.db, 'ai', next as any, me);
-    // Platform save clears tenant caches that may have inherited the previous platform row.
+    // Platform save clears tenant caches that may have inherited preference rows.
     if (!me.tenantId) this.caches.clear();
     else this.caches.set(scopeKey(me.tenantId), next);
     const { sttKey, llmKey, ...safe } = next;
     await this.db.auditLog.create({ data: { userId: me.id, userName: me.name, action: 'ai.save', target: 'ai', detail: { ...safe, sttKeyChanged: !!b.sttKey, llmKeyChanged: !!b.llmKey } as any } });
-    return this.publicView(next);
+    return this.publicView(next, me.tenantId);
   }
 
   // ---------------- speech-to-text
@@ -360,7 +385,8 @@ export class AiService implements OnModuleInit {
 
   /** SHSMS: multipart chat with audio attachment → Persian transcript. */
   private async transcribeShsms(file: string, s: AiSettings): Promise<{ text: string; conf: number | null }> {
-    if (!s.sttKey) throw new Error('کلید API سرویس SHSMS وارد نشده است');
+    const apiKey = (s.sttKey || '').trim();
+    if (!apiKey) throw new Error('کلید SHSMS در تنظیمات پیامک وارد نشده است');
     const url = shsmsChatUrl(s.sttUrl);
     if (!url) throw new Error('آدرس پایه SHSMS وارد نشده است');
     const audio = fs.readFileSync(file);
@@ -370,7 +396,7 @@ export class AiService implements OnModuleInit {
     fd.append('prompt', (s.sttPrompt || SHSMS_DEFAULT_PROMPT).trim() || SHSMS_DEFAULT_PROMPT);
     fd.append('max_tokens', String(SHSMS_DEFAULT_MAX_TOKENS));
     fd.append('attachments[]', new Blob([audio], { type: mime }), name);
-    const headers: Record<string, string> = { Accept: 'application/json', 'X-API-Key': s.sttKey };
+    const headers: Record<string, string> = { Accept: 'application/json', 'X-API-Key': apiKey };
     const r = await fetch(url, { method: 'POST', headers, body: fd, signal: AbortSignal.timeout(300e3) });
     if (!r.ok) throw await upstreamError('سرویس تبدیل گفتار SHSMS', r);
     const d: any = await r.json().catch(() => ({}));
@@ -456,9 +482,13 @@ export class AiService implements OnModuleInit {
     };
   }
 
-  /** Speech-to-text settings; falls back to the AI receptionist's OpenAI key when none is set here. */
+  /** Speech-to-text settings; SHSMS uses the tenant's shared sms.token. */
   private async effectiveStt(tenantId?: string | null): Promise<AiSettings> {
-    const s = await this.settings(tenantId);
+    let s = await this.settings(tenantId);
+    if (s.sttProvider === 'shsms') {
+      const accountKey = await readShsmsAccountKey(this.db, tenantId);
+      s = { ...s, sttKey: accountKey || s.sttKey || '' };
+    }
     const b = await this.billed(s);
     if (b) return b;
     if (s.sttProvider === 'none' || s.sttProvider === 'shsms' || s.sttProvider === 'custom' || s.sttKey) return s;
@@ -707,11 +737,12 @@ export class AiService implements OnModuleInit {
       out.analysisMs = Date.now() - t0;
     } catch (e: any) { out.analysisError = e instanceof Anthropic.AuthenticationError ? 'کلید API معتبر نیست' : e.message; }
     if (withStt) {
+      const st = await this.effectiveStt(tenantId);
       const c = await this.db.call.findFirst({ where: { recPath: { not: null }, NOT: { recPath: 'demo' } }, orderBy: [{ st: 'desc' }, { startedAt: 'desc' }] });
       if (!c?.recPath) out.sttError = 'هنوز فایل ضبطی برای تست وجود ندارد';
       else {
         const t1 = Date.now();
-        try { const r = await this.transcribe(c.recPath, s); out.stt = { callId: c.id, text: r.text, conf: r.conf, ms: Date.now() - t1 }; }
+        try { const r = await this.transcribe(c.recPath, st); out.stt = { callId: c.id, text: r.text, conf: r.conf, ms: Date.now() - t1 }; }
         catch (e: any) { out.sttError = e.message; }
       }
     }
@@ -725,7 +756,10 @@ export class AiController {
   constructor(private ai: AiService) {}
 
   @Get()
-  async get(@CurrentUser() me: Me) { return { settings: this.ai.publicView(await this.ai.settings(me.tenantId)), status: await this.ai.status(me.tenantId), categories: CATEGORIES.map(({ id, name }) => ({ id, name })) }; }
+  async get(@CurrentUser() me: Me) {
+    const s = await this.ai.settings(me.tenantId);
+    return { settings: await this.ai.publicView(s, me.tenantId), status: await this.ai.status(me.tenantId), categories: CATEGORIES.map(({ id, name }) => ({ id, name })) };
+  }
 
   @Put()
   save(@Body() b: any, @CurrentUser() me: Me) { return this.ai.save(b, me); }

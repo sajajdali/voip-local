@@ -1,4 +1,4 @@
-// SHSMS STT: URL helpers, response parsing, and multipart client against a mock server.
+// SHSMS STT: URL helpers, response parsing, shared sms.token, multipart client.
 import { strict as assert } from 'assert';
 import * as fs from 'fs';
 import * as http from 'http';
@@ -36,18 +36,19 @@ describe('shsms helpers', () => {
     assert.deepEqual(audioMimeAndName('/var/rec.wav'), { mime: 'audio/wav', name: 'audio.wav' });
   });
 
-  it('defaults and merge keep SHSMS as provider', () => {
+  it('defaults and merge keep SHSMS as provider without embedding a key', () => {
     const d = shsmsSttDefaults();
     assert.equal(d.sttProvider, 'shsms');
     assert.equal(d.sttModel, SHSMS_DEFAULT_MODEL);
     assert.equal(d.sttPrompt, SHSMS_DEFAULT_PROMPT);
-    const merged = mergeShsmsStt({ enabled: true, llmProvider: 'openai', llmKey: 'keep' }, { baseUrl: 'http://lan:18432', apiKey: 'k1' });
+    const merged = mergeShsmsStt({ enabled: true, llmProvider: 'openai', llmKey: 'keep' }, { baseUrl: 'http://lan:18432' });
     assert.equal(merged.sttProvider, 'shsms');
     assert.equal(merged.sttUrl, 'http://lan:18432');
-    assert.equal(merged.sttKey, 'k1');
+    assert.equal(merged.sttKey, '');
     assert.equal(merged.llmKey, 'keep');
-    const patch = buildShsmsAiPatch({ baseUrl: 'http://lan:1', apiKey: 'x' });
+    const patch = buildShsmsAiPatch({ baseUrl: 'http://lan:1' });
     assert.equal(patch.sttProvider, 'shsms');
+    assert.equal(patch.sttKey, '');
     assert.equal(patch.enabled, true);
   });
 });
@@ -57,6 +58,7 @@ describe('AiService SHSMS transcribe', () => {
   const seen: Seen[] = [];
   let url = '';
   const KEY = 'test-shsms-key-not-secret';
+  let smsToken = KEY;
   const srv = http.createServer((req, res) => {
     let body = '';
     req.on('data', c => (body += c));
@@ -78,7 +80,18 @@ describe('AiService SHSMS transcribe', () => {
 
   const db = {
     configEntry: {
-      findUnique: async () => null,
+      findUnique: async ({ where }: any) => {
+        if (where.key === 'sms') return smsToken ? { key: 'sms', data: { token: smsToken, enabled: true, dryRun: true, timeoutSec: 15, templates: [] } } : null;
+        if (where.key === 'ai') return {
+          key: 'ai',
+          data: {
+            enabled: true, sttProvider: 'shsms', sttUrl: url, sttKey: '', sttModel: 'GPT-6-Luna', sttLanguage: 'fa',
+            sttPrompt: SHSMS_DEFAULT_PROMPT, llmProvider: 'keywords', llmUrl: '', llmKey: '', llmModel: '',
+            analyzeVoicemail: true, analyzeCalls: false, minSeconds: 0,
+          },
+        };
+        return null;
+      },
       upsert: async () => ({}),
     },
     tenantConfig: { findUnique: async () => null, upsert: async () => ({}) },
@@ -125,12 +138,27 @@ describe('AiService SHSMS transcribe', () => {
     fs.unlinkSync(wav);
   });
 
+  it('resolves the shared sms.token when AI has no sttKey', async () => {
+    seen.length = 0;
+    smsToken = KEY;
+    (ai as any).caches?.clear?.();
+    const wav = path.join(os.tmpdir(), 'shsms-stt-shared.wav');
+    fs.writeFileSync(wav, Buffer.alloc(16044));
+    const st = await (ai as any).effectiveStt(null);
+    assert.equal(st.sttProvider, 'shsms');
+    assert.equal(st.sttKey, KEY);
+    const r = await ai.transcribe(wav, st);
+    assert.equal(r.text, 'این یک متن فارسی آزمایشی است');
+    assert.equal(seen[0].headers['x-api-key'], KEY);
+    fs.unlinkSync(wav);
+  });
+
   it('rejects missing key', async () => {
     const wav = path.join(os.tmpdir(), 'shsms-stt-nokey.wav');
     fs.writeFileSync(wav, Buffer.alloc(100));
     await assert.rejects(
       ai.transcribe(wav, { ...shsmsSttDefaults({ sttUrl: url }), sttKey: '', enabled: true, llmProvider: 'keywords', llmUrl: '', llmKey: '', llmModel: '', analyzeVoicemail: true, analyzeCalls: false, minSeconds: 0 } as any),
-      /کلید API سرویس SHSMS/,
+      /کلید SHSMS/,
     );
     fs.unlinkSync(wav);
   });

@@ -1,19 +1,19 @@
 /**
- * Apply SHSMS STT defaults to platform and/or tenant «سینا» without committing secrets.
- * Keys come from `/etc/callcenter/api.env` on Neuron (or an operator pasting into the AI settings UI).
- * Never put plaintext keys in git.
+ * Optional env bootstrap for SHSMS.
  *
- * Env (optional, never logged):
- *   SHSMS_BASE_URL       — LAN-reachable from Neuron .50 (configurable).
- *                          Current Mac USB LAN example: http://192.168.1.2:18432 (not reachable from .50 yet).
- *                          Office LAN when Mac is on voip switch (historical): http://192.168.88.254:18432
- *   SHSMS_API_KEY        — platform default key (all tenants that inherit platform AI)
- *   SHSMS_SINA_API_KEY   — dedicated key for tenant سینا (minted as voip-sina-stt; see Project store shsms-sina-key.md)
- *   SHSMS_SINA_BASE_URL  — optional override base for سینا
+ * Product model: each tenant registers in SHSMS and enters **their own** API key once
+ * under Settings → پیامک (shared for SMS, call SMS buttons, and AI/STT when provider=SHSMS).
+ * Do **not** push one platform key onto every tenant.
+ *
+ * Env (optional, never logged / never commit):
+ *   SHSMS_BASE_URL       — default AI chat base for platform prefs only (no key), e.g. office LAN
+ *   SHSMS_SINA_API_KEY   — seed tenant سینا's shared sms.token for Sajjad testing
+ *   SHSMS_SINA_BASE_URL  — optional AI base URL for سینا STT
  */
 import { Logger } from '@nestjs/common';
 import { PrismaService } from './prisma.service';
 import { SHSMS_DEFAULT_MODEL, SHSMS_DEFAULT_PROMPT, shsmsSttDefaults } from './shsms';
+import { writeShsmsAccountKey } from './shsms-account';
 
 const log = new Logger('SHSMS');
 
@@ -21,7 +21,7 @@ function env(name: string): string {
   return String(process.env[name] || '').trim();
 }
 
-export function buildShsmsAiPatch(opts: { baseUrl?: string; apiKey?: string; enabled?: boolean }) {
+export function buildShsmsAiPatch(opts: { baseUrl?: string; enabled?: boolean }) {
   const base = shsmsSttDefaults({
     sttUrl: (opts.baseUrl || '').replace(/\/+$/, ''),
     sttModel: SHSMS_DEFAULT_MODEL,
@@ -29,8 +29,8 @@ export function buildShsmsAiPatch(opts: { baseUrl?: string; apiKey?: string; ena
   });
   return {
     ...base,
+    sttKey: '', // key is tenant sms.token — never stored on AI
     enabled: opts.enabled !== false,
-    sttKey: opts.apiKey || '',
     analyzeVoicemail: true,
     analyzeCalls: false,
     minSeconds: 3,
@@ -41,19 +41,19 @@ export function buildShsmsAiPatch(opts: { baseUrl?: string; apiKey?: string; ena
   };
 }
 
-/** Merge SHSMS STT fields into an existing AI settings object (preserve LLM keys etc.). */
-export function mergeShsmsStt(cur: any, opts: { baseUrl?: string; apiKey?: string; forceProvider?: boolean }) {
+/** Merge SHSMS STT *provider prefs* (not account key) into AI settings. */
+export function mergeShsmsStt(cur: any, opts: { baseUrl?: string; forceProvider?: boolean }) {
   const next = { ...(cur || {}) };
   if (opts.forceProvider !== false) next.sttProvider = 'shsms';
   if (opts.baseUrl) next.sttUrl = opts.baseUrl.replace(/\/+$/, '');
-  if (opts.apiKey) next.sttKey = opts.apiKey;
+  next.sttKey = '';
   if (!next.sttModel || next.sttProvider === 'shsms') next.sttModel = next.sttModel || SHSMS_DEFAULT_MODEL;
   if (!next.sttPrompt) next.sttPrompt = SHSMS_DEFAULT_PROMPT;
   next.sttLanguage = next.sttLanguage || 'fa';
   return next;
 }
 
-async function upsertPlatform(db: PrismaService, data: any) {
+async function upsertPlatformAi(db: PrismaService, data: any) {
   await db.configEntry.upsert({
     where: { key: 'ai' },
     create: { key: 'ai', data, updatedBy: 'system-shsms' },
@@ -61,7 +61,7 @@ async function upsertPlatform(db: PrismaService, data: any) {
   });
 }
 
-async function upsertTenant(db: PrismaService, tenantId: string, data: any) {
+async function upsertTenantAi(db: PrismaService, tenantId: string, data: any) {
   await db.tenantConfig.upsert({
     where: { tenantId_key: { tenantId, key: 'ai' } },
     create: { tenantId, key: 'ai', data, updatedBy: 'system-shsms' },
@@ -78,44 +78,41 @@ export async function findSinaTenant(db: PrismaService): Promise<{ id: string; n
 }
 
 /**
- * On API boot: if SHSMS_* env vars are set, ensure platform (and optionally سینا) AI STT uses SHSMS.
- * Does not overwrite an existing non-empty sttKey unless SHSMS_*_API_KEY is provided.
+ * On API boot:
+ * - Optionally set platform AI *provider default* to SHSMS + base URL (no shared key).
+ * - Optionally seed سینا's tenant-owned sms.token from SHSMS_SINA_API_KEY for testing.
  */
-export async function bootstrapShsmsFromEnv(db: PrismaService): Promise<{ platform: boolean; sina: boolean }> {
+export async function bootstrapShsmsFromEnv(db: PrismaService): Promise<{ platformPrefs: boolean; sina: boolean }> {
   const base = env('SHSMS_BASE_URL');
-  const platKey = env('SHSMS_API_KEY');
   const sinaKey = env('SHSMS_SINA_API_KEY');
   const sinaBase = env('SHSMS_SINA_BASE_URL') || base;
-  let platform = false;
+  let platformPrefs = false;
   let sina = false;
 
-  if (base || platKey) {
+  if (base) {
     const cur = (await db.configEntry.findUnique({ where: { key: 'ai' } }))?.data as any;
-    const next = mergeShsmsStt(cur || buildShsmsAiPatch({ baseUrl: base, apiKey: platKey }), {
-      baseUrl: base || undefined,
-      apiKey: platKey || undefined,
-    });
-    if (!next.enabled && (platKey || base)) next.enabled = true;
-    await upsertPlatform(db, next);
-    platform = true;
-    log.log('platform AI STT → SHSMS' + (platKey ? ' (key from env)' : ' (url/provider only)'));
+    const next = mergeShsmsStt(cur || buildShsmsAiPatch({ baseUrl: base }), { baseUrl: base });
+    // Prefer SHSMS as default provider type; do not attach any API key here.
+    if (!cur?.sttProvider || cur.sttProvider === 'openai') next.sttProvider = 'shsms';
+    await upsertPlatformAi(db, next);
+    platformPrefs = true;
+    log.log('platform AI prefs → SHSMS provider (no shared key; tenants enter their own in پیامک)');
   }
 
   if (sinaKey) {
     const t = await findSinaTenant(db);
     if (!t) log.warn('SHSMS_SINA_API_KEY set but tenant سینا not found');
     else {
+      const me = { id: 'system-shsms', name: 'system-shsms', tenantId: t.id } as any;
+      await writeShsmsAccountKey(db, sinaKey, me);
       const cur = (await db.tenantConfig.findUnique({ where: { tenantId_key: { tenantId: t.id, key: 'ai' } } }))?.data as any;
-      const next = mergeShsmsStt(cur || buildShsmsAiPatch({ baseUrl: sinaBase, apiKey: sinaKey }), {
-        baseUrl: sinaBase || undefined,
-        apiKey: sinaKey,
-      });
+      const next = mergeShsmsStt(cur || buildShsmsAiPatch({ baseUrl: sinaBase }), { baseUrl: sinaBase || undefined });
       next.enabled = true;
-      await upsertTenant(db, t.id, next);
+      await upsertTenantAi(db, t.id, next);
       sina = true;
-      log.log(`tenant ${t.name} (${t.id}) AI STT → SHSMS (dedicated key from env)`);
+      log.log(`tenant ${t.name} (${t.id}): shared SHSMS key seeded into sms settings + AI provider SHSMS`);
     }
   }
 
-  return { platform, sina };
+  return { platformPrefs, sina };
 }

@@ -641,7 +641,7 @@ class LiveApp extends React.Component {
         card('vbook', 'نوبت‌دهی تلفنی', I.clock, 'اتصال به سامانه نوبت‌دهی کلینیک: آدرس دامنه، نام کاربری و رمز؛ کلید ۲ منوی IVR', bkg ? (bkg.enabled ? 'فعال · کد ' + (bkg.code || '—') + (s.bkgData.status.listening ? '' : ' · سرویس متوقف') : 'غیرفعال') : '…', bkg && bkg.enabled ? (s.bkgData.status.listening ? ok : '#b42318') : off, G),
         card('vcrm', 'سامانه بیماران (نام تماس‌گیرنده)', I.user, 'نمایش نام بیمار روی گوشی و در پنل، از API سامانه بیماران کلینیک', crm ? (crm.enabled ? 'فعال · ' + (s.crmData.status.named || 0).toLocaleString('fa-IR') + ' نام' : 'غیرفعال') : '…', crm && crm.enabled ? ok : off, K),
         card('usage', 'مصرف توکن هوش مصنوعی', I.coin, 'توکن و هزینه دلاری هر روز، هر بخش و هر مدل؛ جدول قیمت', 'گزارش مصرف', null, K),
-        card('vsms', 'پیامک', I.chat, 'دکمه‌های ارسال پیامک در هر تماس: یادآوری نوبت، لینک اپلیکیشن، آدرس و…؛ توکن پنل SHSMS و قالب‌ها', (s.smsBtns && s.smsBtns.enabled) ? (s.smsBtns.dryRun ? 'حالت آزمایشی' : 'فعال') + ' · ' + s.smsBtns.buttons.length + ' دکمه' : 'غیرفعال', s.smsBtns && s.smsBtns.enabled ? ok : off, K),
+        card('vsms', 'پیامک', I.chat, 'کلید حساب SHSMS (یک‌بار) + دکمه‌های پیامک روی تماس‌ها؛ همان کلید برای هوش مصنوعی/SHSMS', (s.smsBtns && s.smsBtns.enabled) ? (s.smsBtns.dryRun ? 'حالت آزمایشی' : 'فعال') + ' · ' + s.smsBtns.buttons.length + ' دکمه' : 'غیرفعال', s.smsBtns && s.smsBtns.enabled ? ok : off, K),
         card('vapi', 'ارسال تماس‌ها (API)', I.code, 'ارسال اطلاعات هر تماس بعد از پایان به آدرس دلخواه', wh ? (wh.enabled ? 'فعال' : 'غیرفعال') : '…', wh && wh.enabled ? ok : off, K),
       ] },
       { title: 'حساب و شماره‌ها', sub: 'شماره‌های اختصاصی این مستأجر', items: [
@@ -2955,7 +2955,7 @@ class LiveApp extends React.Component {
       dryT: tg(f.dryRun), togDry: () => put({ dryRun: !f.dryRun }), dryRun: f.dryRun,
       status: !f.enabled ? 'پیامک خاموش است؛ دکمه‌های پیامک در تماس‌ها نمایش داده نمی‌شوند.' : f.dryRun ? 'حالت آزمایشی: دکمه‌ها کار می‌کنند و ثبت می‌شوند ولی هیچ پیامکی واقعاً ارسال نمی‌شود.' : 'فعال: با زدن هر دکمه، پیامک واقعی از پنل SHSMS ارسال می‌شود.',
       statusBg: !f.enabled ? '#f2f3ef' : f.dryRun ? '#fcf3e0' : '#eef5e3', statusFg: !f.enabled ? '#55585c' : f.dryRun ? '#8a5a00' : '#3d6a0c',
-      tokenHint: d.hasToken ? 'توکن ذخیره شده (' + d.tokenHint + ')؛ برای تغییر، توکن جدید را وارد کنید' : 'توکن API حساب SHSMS', token: s.smsToken || '', setToken: e => this.setState({ smsToken: e.target.value }),
+      tokenHint: d.hasToken ? 'کلید ذخیره‌شده (' + d.tokenHint + ')؛ برای تغییر، کلید جدید را وارد کنید' : 'کلید API حساب SHSMS خودتان', token: s.smsToken || '', setToken: e => this.setState({ smsToken: e.target.value }),
       timeout: f.timeoutSec, setTimeout: e => put({ timeoutSec: Math.min(30, Math.max(5, parseInt(e.target.value, 10) || 15)) }),
       balance: s.smsBal == null ? '' : s.smsBal, hasBalance: s.smsBal != null, pkg: s.smsPkg || '', hasPkg: !!s.smsPkg, balBusy: !!s.smsBalBusy, balText: s.smsBalBusy ? 'در حال استعلام…' : 'استعلام اعتبار',
       checkBalance: async () => { this.setState({ smsBalBusy: true }); try { const r = await api('/sms/budget'); this.setState({ smsBal: fa(r.balance) + ' تومان', smsPkg: [r.package, r.endAt ? 'تا ' + fa(r.endAt) : ''].filter(Boolean).join(' · ') + (r.packageOk ? '' : ' · بسته غیرفعال'), smsBalBusy: false }); } catch (e) { this.setState({ smsBalBusy: false }); this.toast(e.message); } },
@@ -3637,8 +3637,9 @@ class LiveApp extends React.Component {
     };
     const isClaude = f.llmProvider === 'claude';
     const isShsms = f.sttProvider === 'shsms';
+    const hasSharedKey = !!(d && d.settings && d.settings.hasShsmsAccountKey);
     const sttHelp = isShsms
-      ? 'پیش‌فرض Neuron: SHSMS روی شبکهٔ محلی. آدرس پایه را طوری بگذارید که از سرور Neuron (۱۹۲.۱۶۸.۸۹.۵۰) باز شود — نه ۱۲۷.۰.۰.۱. وقتی مک روی سوئیچ دفتر باشد معمولاً چیزی شبیه http://192.168.88.254:18432؛ آدرس فعلی مک روی USB (مثلاً ۱۹۲.۱۶۸.۱.۲) از Neuron دیده نمی‌شود تا مسیر شبکه درست شود. کلید با X-API-Key؛ مدل GPT-6-Luna؛ هر مستأجر می‌تواند آدرس و کلید خودش را بگذارد.'
+      ? 'سرویس پیش‌فرض: SHSMS. کلید API را در تنظیمات پیامک یک‌بار وارد کنید (همان کلید برای پیامک تماس‌ها و STT). اینجا فقط آدرس پایهٔ قابل‌دسترس از Neuron و مدل را تنظیم کنید — نه ۱۲۷.۰.۰.۱؛ دفتر معمولاً http://192.168.88.254:18432.'
       : f.sttProvider === 'openai' ? 'پیشنهاد: gpt-transcribe (دقیق‌ترین مدل OpenAI برای فارسی). هر سرویسی که API تبدیل گفتار OpenAI را پشتیبانی کند (مثل OpenAI یا سرویس‌های واسط داخلی) قابل استفاده است؛ آدرس پایه معمولاً به /v1 ختم می‌شود.'
       : f.sttProvider === 'custom' ? 'فایل با فیلد file و زبان با فیلد language ارسال می‌شود؛ پاسخ باید JSON شامل text (و در صورت امکان confidence) باشد.'
       : 'بدون تبدیل گفتار، پیام‌ها تحلیل نمی‌شوند.';
@@ -3653,6 +3654,7 @@ class LiveApp extends React.Component {
             if (!f.sttModel || /transcribe|whisper/i.test(f.sttModel)) patch.sttModel = 'GPT-6-Luna';
             if (!f.sttPrompt) patch.sttPrompt = 'این فایل صوتی را به متن فارسی تبدیل کن';
             if (/api\.openai\.com/i.test(f.sttUrl || '')) patch.sttUrl = '';
+            patch.sttKey = '';
           } else if (v === 'openai') {
             if (!f.sttUrl || !f.sttUrl.trim()) patch.sttUrl = 'https://api.openai.com/v1';
             if (!f.sttModel || f.sttModel === 'GPT-6-Luna') patch.sttModel = 'gpt-transcribe';
@@ -3665,10 +3667,15 @@ class LiveApp extends React.Component {
       ])),
       sttUrlLabel: f.sttProvider === 'custom' ? 'آدرس کامل سرویس (فایل صوتی با POST ارسال می‌شود)' : isShsms ? 'آدرس پایه SHSMS (قابل دسترس از Neuron)' : 'آدرس پایه API',
       sttUrlPh: isShsms ? 'http://192.168.88.254:18432' : 'https://api.openai.com/v1',
-      sttKeyLabel: isShsms ? 'کلید API (X-API-Key)' : 'کلید / توکن',
-      sttKeyPh: d && d.settings.hasSttKey ? 'ذخیره‌شده (' + d.settings.sttKeyHint + ')' : (isShsms ? 'کلید SHSMS…' : 'sk-…'),
+      sttKeyLabel: 'کلید / توکن',
+      sttKeyPh: d && d.settings.hasSttKey ? 'ذخیره‌شده (' + d.settings.sttKeyHint + ')' : 'sk-…',
       sttModelPh: isShsms ? 'GPT-6-Luna' : 'gpt-transcribe',
       sttHelp,
+      shsmsKeyStatus: hasSharedKey
+        ? ('کلید حساب SHSMS از تنظیمات پیامک خوانده می‌شود (' + (d.settings.sttKeyHint || d.settings.shsmsAccountKeyHint || 'ذخیره‌شده') + ').')
+        : 'هنوز کلیدی ذخیره نشده — در تنظیمات پیامک کلید API حساب SHSMS خودتان را یک‌بار وارد کنید.',
+      goSmsSettings: () => this.setState({ page: 'vsms' }),
+      showSttKeyField: !isShsms && f.sttProvider !== 'none',
       isLlm: f.llmProvider !== 'keywords', isClaude,
       models: chips(isClaude ? CLAUDE_MODELS : OPENAI_MODELS, 'llmModel'),
       isSttOpenai: f.sttProvider === 'openai', isSttShsms: isShsms, showSttLanguage: f.sttProvider !== 'shsms' && f.sttProvider !== 'none',

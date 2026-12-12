@@ -4171,7 +4171,7 @@
 <div style="position:relative;overflow:hidden;display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:26px 28px;border-radius:24px;background:linear-gradient(120deg,#FFFFFF 0%,#EEF8F7 55%,#E2ECFA 100%);border:1px solid #E3E8EF;box-shadow:0 18px 40px -28px rgba(11,37,69,.35);width:100%;flex:1 1 100%"><span style="position:absolute;left:-60px;top:-80px;width:260px;height:260px;border-radius:50%;border:34px solid rgba(14,124,123,.07);pointer-events:none"></span>
 <div style="min-width:0;position:relative;flex:1 1 320px">
 <div style="display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:700;color:#0A5C5B;background:#E3F2F1;border:1px solid #C7E6E3;padding:3px 11px;border-radius:999px;margin-bottom:8px;white-space:nowrap;width:max-content;max-width:100%">تنظیمات</div><h1 style="margin:0;font-family:'Noto Kufi Arabic',sans-serif;font-size:22px;font-weight:700;color:#0B2545;line-height:1.55">پیامک</h1>
-<div style="font-size:13px;color:#5B6B82;margin-top:2px;max-width:760px;line-height:1.9">دکمه‌های پیامک در هر تماس (کارت تماس‌گیرنده، جزئیات تماس، پرونده و پیام صوتی) نمایش داده می‌شوند. هر قالب برای هر تماس فقط یک بار ارسال می‌شود. ارسال از پنل SHSMS و با الگوهای تعریف‌شده در همان پنل انجام می‌شود.</div>
+<div style="font-size:13px;color:#5B6B82;margin-top:2px;max-width:760px;line-height:1.9">هر مستأجر در SHSMS ثبت‌نام می‌کند و کلید API خودش را می‌گیرد. همان کلید را اینجا یک‌بار وارد کنید تا برای پیامک‌های تماس‌ها و (اگر در هوش مصنوعی سرویس SHSMS انتخاب شود) تبدیل گفتار به متن استفاده شود. هر قالب برای هر تماس فقط یک بار ارسال می‌شود.</div>
 </div>
 <div style="display:flex;gap:8px">
 <sc-if value="{{ sm.dirty }}">
@@ -4206,10 +4206,11 @@
 <div style="background:{{ sm.statusBg }};color:{{ sm.statusFg }};border-radius:12px;padding:10px 14px;font-size:13px;line-height:1.8;font-weight:600">{{ sm.status }}</div>
 </div>
 <div style="background:#fff;border:1px solid #E3E8EF;border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:12px;box-shadow:0 1px 2px rgba(11,37,69,.04),0 14px 34px -20px rgba(11,37,69,.22)">
-<div style="font-weight:700;font-size:15px">اتصال به پنل SHSMS</div>
-<label style="display:flex;flex-direction:column;gap:4px;font-size:11px;color:#5B6B82">توکن API (Bearer)<input type="password" autocomplete="off" value="{{ sm.token }}" sc-camel-on-change="{{ sm.setToken }}" placeholder="{{ sm.tokenHint }}" style="border:1px solid #E3E8EF;border-radius:10px;padding:9px 11px;font-size:13px;outline:none;background:#fff;color:#16213A;font-family:inherit;width:100%;direction:ltr">
+<div style="font-weight:700;font-size:15px">کلید حساب SHSMS (یک‌بار برای همه)</div>
+<div style="font-size:12px;color:#5B6B82;line-height:1.8">همین کلید برای پیامک، دکمه‌های پیامک روی تماس‌ها، و تبدیل گفتار وقتی در «هوش مصنوعی» سرویس SHSMS را انتخاب کنید استفاده می‌شود. هر مستأجر کلید خودش را از پنل SHSMS می‌گیرد — کلید مشترک پلتفرم لازم نیست.</div>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:11px;color:#5B6B82">کلید API حساب شما<input type="password" autocomplete="off" value="{{ sm.token }}" sc-camel-on-change="{{ sm.setToken }}" placeholder="{{ sm.tokenHint }}" style="border:1px solid #E3E8EF;border-radius:10px;padding:9px 11px;font-size:13px;outline:none;background:#fff;color:#16213A;font-family:inherit;width:100%;direction:ltr">
 </label>
-<label style="display:flex;flex-direction:column;gap:4px;font-size:11px;color:#5B6B82">حداکثر زمان انتظار برای پاسخ (ثانیه)<input type="number" min="5" max="30" value="{{ sm.timeout }}" sc-camel-on-change="{{ sm.setTimeout }}" style="border:1px solid #E3E8EF;border-radius:10px;padding:9px 11px;font-size:13px;outline:none;background:#fff;color:#16213A;font-family:inherit;width:100%">
+<label style="display:flex;flex-direction:column;gap:4px;font-size:11px;color:#5B6B82">حداکثر زمان انتظار برای پاسخ پیامک (ثانیه)<input type="number" min="5" max="30" value="{{ sm.timeout }}" sc-camel-on-change="{{ sm.setTimeout }}" style="border:1px solid #E3E8EF;border-radius:10px;padding:9px 11px;font-size:13px;outline:none;background:#fff;color:#16213A;font-family:inherit;width:100%">
 </label>
 <div style="display:flex;align-items:center;gap:10px;background:#F7F9FC;border-radius:12px;padding:10px 12px">
 <div style="flex:1;font-size:12px;color:#3A4A63">اعتبار حساب<sc-if value="{{ sm.hasBalance }}">
@@ -4221,7 +4222,7 @@
 </div>
 <button sc-camel-on-click="{{ sm.checkBalance }}" style="border:1px solid #E3E8EF;background:#fff;color:#3A4A63;padding:8px 12px;border-radius:10px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit">{{ sm.balText }}</button>
 </div>
-<div style="font-size:11px;color:#7A889C;line-height:1.8">آدرس: shsms.ir/api/v1/sendms · توکن فقط روی سرور نگهداری می‌شود و در مرورگر نمایش داده نمی‌شود. برای ذخیره توکن جدید، «ذخیره تنظیمات» را بزنید.</div>
+<div style="font-size:11px;color:#7A889C;line-height:1.8">پیامک: shsms.ir/api/v1/sendms (Bearer) · هوش مصنوعی/STT: همان کلید با X-API-Key روی آدرس پایهٔ قابل‌دسترس از Neuron. کلید فقط روی سرور می‌ماند؛ برای تغییر، کلید جدید را وارد و «ذخیره تنظیمات» را بزنید.</div>
 </div>
 </div>
 <div style="background:#fff;border:1px solid #E3E8EF;border-radius:22px;padding:18px 20px;display:flex;flex-direction:column;gap:10px">
@@ -6996,8 +6997,17 @@
 </label>
 <label style="display:flex;flex-direction:column;gap:4px;font-size:11px;color:#5B6B82">{{ ai2.sttUrlLabel }}<input value="{{ ai2.f.sttUrl }}" sc-camel-on-change="{{ ai2.set.sttUrl }}" placeholder="{{ ai2.sttUrlPh }}" title="از Neuron باید باز شود؛ دفتر: 192.168.88.254:18432 · مک فعلی USB: 192.168.1.2:18432 (فعلاً از .50 دیده نمی‌شود)" style="border:1px solid #E3E8EF;border-radius:10px;padding:10px 12px;font-size:13px;outline:none;background:#fff;color:#16213A;font-family:inherit;width:100%;direction:ltr;text-align:left">
 </label>
+<sc-if value="{{ ai2.isSttShsms }}">
+<div style="background:#F7F9FC;border:1px solid #E3E8EF;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px">
+<div style="font-size:13px;font-weight:700;color:#16213A">کلید SHSMS</div>
+<div style="font-size:12px;color:#5B6B82;line-height:1.8">{{ ai2.shsmsKeyStatus }}</div>
+<button sc-camel-on-click="{{ ai2.goSmsSettings }}" style="align-self:flex-start;border:1px solid #E3E8EF;background:#fff;color:#0A5C5B;padding:8px 12px;border-radius:10px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit">رفتن به تنظیمات پیامک / کلید SHSMS</button>
+</div>
+</sc-if>
+<sc-if value="{{ ai2.showSttKeyField }}">
 <label style="display:flex;flex-direction:column;gap:4px;font-size:11px;color:#5B6B82">{{ ai2.sttKeyLabel }}<input type="password" value="{{ ai2.f.sttKey }}" sc-camel-on-change="{{ ai2.set.sttKey }}" placeholder="{{ ai2.sttKeyPh }}" style="border:1px solid #E3E8EF;border-radius:10px;padding:10px 12px;font-size:13px;outline:none;background:#fff;color:#16213A;font-family:inherit;width:100%;direction:ltr;text-align:left">
 </label>
+</sc-if>
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
 <label style="display:flex;flex-direction:column;gap:4px;font-size:11px;color:#5B6B82">مدل<input value="{{ ai2.f.sttModel }}" sc-camel-on-change="{{ ai2.set.sttModel }}" placeholder="{{ ai2.sttModelPh }}" style="border:1px solid #E3E8EF;border-radius:10px;padding:10px 12px;font-size:13px;outline:none;background:#fff;color:#16213A;font-family:inherit;width:100%;direction:ltr;text-align:left">
 </label>
