@@ -100,6 +100,48 @@ export const BOOKING_DEFAULTS: BookingSettings = {
   sections: [], offices: [], physicians: [], doctors: [], bookingIvrs: [], rootIvrId: '',
 };
 
+/**
+ * Fresh tenant booking row: default API URL for this environment, empty credentials.
+ * Never copy platform/demo user/pass into a new site.
+ */
+export function freshTenantBookingSettings(): BookingSettings {
+  return {
+    ...BOOKING_DEFAULTS,
+    baseUrl: BOOKING_DEFAULTS.baseUrl,
+    user: '',
+    pass: '',
+    sections: [],
+    offices: [],
+    physicians: [],
+    doctors: [],
+    bookingIvrs: [],
+    rootIvrId: '',
+  };
+}
+
+/**
+ * Persist booking defaults on tenant create only (idempotent: skips when a row already exists unless force).
+ * Does not clear or overwrite existing tenants' saved credentials.
+ */
+export async function seedTenantBookingDefaults(
+  db: PrismaService,
+  tenantId: string,
+  opts: { force?: boolean; byUserId?: string | null } = {},
+): Promise<BookingSettings> {
+  const existing = await db.tenantConfig.findUnique({ where: { tenantId_key: { tenantId, key: 'booking' } } });
+  if (existing && !opts.force) {
+    const data = (existing.data || {}) as Partial<BookingSettings>;
+    return { ...BOOKING_DEFAULTS, ...data } as BookingSettings;
+  }
+  const data = freshTenantBookingSettings();
+  await db.tenantConfig.upsert({
+    where: { tenantId_key: { tenantId, key: 'booking' } },
+    create: { tenantId, key: 'booking', data: data as any, updatedBy: opts.byUserId || null },
+    update: { data: data as any, updatedBy: opts.byUserId || null },
+  });
+  return data;
+}
+
 const clamp = (v: any, min: number, max: number, d: number) => { const n = Math.round(+v); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : d; };
 const word = (v: any) => String(v ?? '').trim().replace(/[^A-Za-z0-9_-]/g, '');
 const nid = (v: any, prefix: string) => word(v) || (prefix + Math.random().toString(36).slice(2, 10));
@@ -1274,7 +1316,8 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
     if (tenantId) {
       const r = await this.db.tenantConfig.findUnique({ where: { tenantId_key: { tenantId, key: 'booking' } } });
       if (r) return wrap(r.data);
-      // fall through to platform defaults if tenant has not configured yet
+      // No tenant booking row: URL default only — never inherit platform/demo user/pass into the form
+      return wrap(freshTenantBookingSettings());
     }
     const r = await this.db.configEntry.findUnique({ where: { key: 'booking' } });
     return wrap(r?.data);

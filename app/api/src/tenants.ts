@@ -18,6 +18,7 @@ import { resyncTenantOutbound, syncDidOutbound } from './tenant-outbound';
 import {
   countMapFromGroup, laterDate, maxDateMapFromGroup,
 } from './tenant-admin-table';
+import { seedTenantBookingDefaults } from './booking';
 import { seedTenantDefaults } from './tenant-defaults';
 
 export {
@@ -651,6 +652,15 @@ export class TenantsController {
     } catch (e: any) {
       defaultsError = e?.message || String(e);
     }
+    // Booking connection: default URL only; username/password stay blank (not copied from platform).
+    let bookingDefaults: Awaited<ReturnType<typeof seedTenantBookingDefaults>> | null = null;
+    let bookingDefaultsError: string | null = null;
+    try {
+      bookingDefaults = await seedTenantBookingDefaults(this.db, t.id, { byUserId: me.id });
+      this.tenants.resetTenantCache(t.id);
+    } catch (e: any) {
+      bookingDefaultsError = e?.message || String(e);
+    }
     await this.db.auditLog.create({
       data: {
         userId: me.id, userName: me.name, action: 'tenant.create', target: t.slug,
@@ -658,6 +668,8 @@ export class TenantsController {
           id: t.id, name, features, dids, username, planPeriod, priceToman, expiresAt,
           defaults: defaults ? { soundIds: defaults.soundIds, ivrId: defaults.ivrId, defaultDest: defaults.defaultDest } : null,
           defaultsError,
+          booking: bookingDefaults ? { baseUrl: bookingDefaults.baseUrl, user: bookingDefaults.user, hasPass: !!bookingDefaults.pass } : null,
+          bookingDefaultsError,
         } as any,
       },
     });
@@ -672,6 +684,8 @@ export class TenantsController {
       userDidsLabel: `شماره‌های ${username}: ${didLabel}`,
       defaults: defaults ? { soundIds: defaults.soundIds, ivrId: defaults.ivrId, defaultDest: defaults.defaultDest } : null,
       defaultsError,
+      booking: bookingDefaults ? { baseUrl: bookingDefaults.baseUrl, user: bookingDefaults.user, hasPass: !!bookingDefaults.pass } : null,
+      bookingDefaultsError,
     };
   }
 

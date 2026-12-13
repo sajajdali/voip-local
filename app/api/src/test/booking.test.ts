@@ -5,6 +5,7 @@ import { describe, it } from 'node:test';
 import {
   Answer, BOOKING_DEFAULTS, BookingApiError, BookingApiLike, BookingSettings, FlowCtx, FlowState, FreeTimes, MSG, Tracked,
   applyDoctorIds, bookingGraphLayout, bookingTripleStatus, cleanBookingGraph, doctorApiIds,
+  freshTenantBookingSettings, seedTenantBookingDefaults,
   listBookingTriples, catalogItemComplete, mergeCatalogImport, parseRemoteCatalogItems, isRemoteDoctorUser,
   normalizeMobile, numberFa, parseDays, reminderCallFile, runBooking, runCancelNotice, runReminder, runTracking, sayCode, sayDate, sayMobile, stagesReached, stoppedAt, validNationalCode,
 } from '../booking';
@@ -76,6 +77,45 @@ describe('validation', () => {
     assert.equal(localizeBookingBaseUrl('https://app.mata-app.com/api/v1/voip'), LOCAL_VOIP_BASE);
     assert.equal(localizeBookingBaseUrl(LOCAL_VOIP_BASE), LOCAL_VOIP_BASE);
     assert.equal(BOOKING_DEFAULTS.baseUrl, LOCAL_VOIP_BASE);
+  });
+  it('fresh tenant booking has default URL and blank credentials', () => {
+    const s = freshTenantBookingSettings();
+    assert.equal(s.baseUrl, LOCAL_VOIP_BASE);
+    assert.equal(s.user, '');
+    assert.equal(s.pass, '');
+    assert.equal(s.enabled, false);
+    assert.deepEqual(s.doctors, []);
+    // Must not be a shared mutable reference to BOOKING_DEFAULTS arrays
+    s.doctors.push({ id: 'x', name: 'n', sectionId: 'a', officeId: 'b', doctorId: 'c' } as any);
+    assert.deepEqual(BOOKING_DEFAULTS.doctors, []);
+  });
+  it('seedTenantBookingDefaults writes once and skips overwrite without force', async () => {
+    const store = new Map<string, any>();
+    const db = {
+      tenantConfig: {
+        findUnique: async ({ where }: any) => {
+          const key = where.tenantId_key.tenantId + ':' + where.tenantId_key.key;
+          return store.has(key) ? { data: store.get(key) } : null;
+        },
+        upsert: async ({ where, create, update }: any) => {
+          const key = where.tenantId_key.tenantId + ':' + where.tenantId_key.key;
+          const next = store.has(key) ? update.data : create.data;
+          store.set(key, next);
+          return { data: next };
+        },
+      },
+    } as any;
+    const first = await seedTenantBookingDefaults(db, 'tenA', { byUserId: 'u1' });
+    assert.equal(first.baseUrl, LOCAL_VOIP_BASE);
+    assert.equal(first.user, '');
+    assert.equal(first.pass, '');
+    store.set('tenA:booking', { ...first, user: 'kept', pass: 'secret' });
+    const second = await seedTenantBookingDefaults(db, 'tenA');
+    assert.equal(second.user, 'kept');
+    assert.equal(second.pass, 'secret');
+    const forced = await seedTenantBookingDefaults(db, 'tenA', { force: true });
+    assert.equal(forced.user, '');
+    assert.equal(forced.pass, '');
   });
   it('writes a reminder call file for the booking system request', () => {
     const c = reminderCallFile({ mobile: '9121234567', time: '10:30', tracking_code: '85504499', appointment_id: 77 }, { ...BOOKING_DEFAULTS }, '982191090022');
