@@ -15,9 +15,93 @@ model User {
   role      String // admin | supervisor | operator | accounting | reception | emergency
   ext       String?
   title     String? // shown under the name after login, instead of «role · extension»
+  /// Kamilo زیبایار agent_id — matched on inbound «ارتباط با اپراتور» for preferred ring
+  apiId     String?
+  /// System recording id (snds) played before preferred ring: «شما در حال اتصال به {name} هستید»
+  announceSnd String?
+  /// System recording id (snds) played when preferred agent misses/unavailable before queue
+  queueAnnounceSnd String?
   active    Boolean  @default(true)
   perms     Json? // {section: [view|add|edit|delete]}; empty = the role's defaults
+  tenantId  String?
+  tenant    Tenant?  @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  dids      DidAssignment[]
   createdAt DateTime @default(now())
+
+  @@index([tenantId])
+  @@index([apiId])
+}
+
+model Tenant {
+  id          String          @id @default(cuid())
+  name        String
+  slug        String          @unique
+  active      Boolean         @default(true)
+  defaultDest String          @default("")
+  note        String?
+  /// Feature flags: { booking, ivr, queues, exts, inbound, outbound, recordings }
+  features    Json?
+  /// Subscription: 1w | 1m | 6m | 1y | 2y | 3y
+  planPeriod  String          @default("1m")
+  /// Price for one plan period (تومان)
+  priceToman  Int             @default(0)
+  expiresAt   DateTime?
+  /// Explicit lock (admin or unpaid expiry); also derived when expiresAt < now
+  locked      Boolean         @default(false)
+  /// Storage quota in mebibytes (default 2048 = 2 GB)
+  storageQuotaMb Int          @default(2048)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  dids        DidAssignment[]
+  users       User[]
+  configs     TenantConfig[]
+  payments    TenantPayment[]
+}
+
+/// Simulated (or future real) payments that extend tenant access.
+model TenantPayment {
+  id        String   @id @default(cuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  amount    Int
+  period    String
+  success   Boolean
+  simulated Boolean  @default(true)
+  note      String?
+  byUserId  String?
+  byName    String?
+  createdAt DateTime @default(now())
+
+  @@index([tenantId])
+  @@index([createdAt])
+}
+
+model DidAssignment {
+  id        String   @id @default(cuid())
+  did       String   @unique
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// Optional: which tenant user this DID is assigned to (must belong to same tenant).
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  note      String?
+  createdAt DateTime @default(now())
+
+  @@index([tenantId])
+  @@index([userId])
+}
+
+/// Per-tenant VoIP collections (same keys as ConfigEntry except trunks — trunks stay platform-only).
+model TenantConfig {
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  key       String
+  data      Json
+  updatedAt DateTime @updatedAt
+  updatedBy String?
+
+  @@id([tenantId, key])
+  @@index([key])
 }
 
 /// One row per VoIP collection (exts, trunks, vqs, ivrs, snds, routes, tgroups, tconds, holidays, rgroups, fmes, blist, bset).
@@ -63,6 +147,7 @@ model Call {
   dur       Int      @default(0)
   wait      Int      @default(0)
   did       String?
+  tenantId  String?
   recPath   String?
   ai        Json?
   aiState   String   @default("none") // none | queued | done | failed
@@ -76,6 +161,8 @@ model Call {
 
   @@index([date])
   @@index([phone])
+  @@index([tenantId])
+  @@index([did])
 }
 
 model Follow {
@@ -134,8 +221,31 @@ model WebhookLog {
   httpCode Int?
   error    String?
   ms       Int
+  eventRef Int?     // CallEvent.id this attempt delivered (null for tests)
 
   @@index([at])
+}
+
+/// Every call event to send to the customer's web service (outbox): saved first, then delivered in order per call.
+model CallEvent {
+  id         Int       @id @default(autoincrement())
+  eventId    String    @unique
+  callId     String
+  seq        Int
+  event      String
+  occurredAt DateTime
+  payload    Json
+  state      String    @default("pending") // pending | sent | failed | cancelled
+  attempts   Int       @default(0)
+  nextAt     DateTime  @default(now())
+  httpCode   Int?
+  error      String?
+  sentAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([state, nextAt])
+  @@index([callId])
+  @@index([createdAt])
 }
 
 /// «بکاپ و بازیابی»: one row per backup archive in BACKUP_DIR.
@@ -189,6 +299,19 @@ model CallReport {
   @@index([callId])
   @@index([phone])
   @@index([createdAt])
+}
+
+/// Free-form «توضیحات» on a patient/dossier phone — author edits own; others view only.
+model PatientNote {
+  id        Int      @id @default(autoincrement())
+  phone     String
+  text      String
+  userId    String
+  userName  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([phone, createdAt])
 }
 
 /// One SMS sent from the panel for a call (each template at most once per call).
@@ -258,4 +381,41 @@ model ReferralEvent {
   at         DateTime @default(now())
 
   @@index([referralId])
+}
+
+/// One call on the phone booking line («نوبت‌دهی تلفنی»): booking, follow-up, reminder or cancellation call.
+model BookingLog {
+  id        Int       @id @default(autoincrement())
+  at        DateTime  @default(now())
+  uniqueId  String?
+  callId    String? // Call.id of the same channel (inbound calls)
+  tenantId  String?
+  caller    String?
+  kind      String // book | mata | follow | remind | cancelnotice | none
+  result    String // booked | duplicate | not_booked | link_sent | found | inactive | not_found | cancelled | confirmed | notified | no_slots | invalid | back | hangup | error
+  doctor    String?
+  slotAt    DateTime?
+  offered   Int       @default(0)
+  mobile    String?
+  natMasked String? // national code, last four digits (for lists)
+  nationalCode String? // the national code the caller keyed (shown in the call's detail)
+  code      String? // tracking code
+  apptId    String?
+  survey    Int? // 1..5 after a booking
+  surveyRec String? // voice comment, relative to the monitor spool
+  surveyText String? // the comment as text (speech-to-text)
+  surveyAi  Json? // {category, sentiment, summary, topics, action, needsCall}
+  surveyAiState String @default("none") // none | queued | done | empty | failed
+  surveyAiError String?
+  error     String?
+  steps     Json? // [{s: step, k: keys pressed, v: value, t: ms from the start}]
+  secs      Int       @default(0)
+  follow    String    @default("") // follow-up of a caller who did not book: '' | todo | called | done
+  followNote String?
+  followBy  String?
+  followAt  DateTime?
+
+  @@index([at])
+  @@index([callId])
+  @@index([tenantId])
 }
