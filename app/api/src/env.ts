@@ -25,4 +25,8 @@ export const env = {
   clinicLookupPath: process.env.CLINIC_LOOKUP_PATH || '/patients?mobile={phone}',
   aiProvider: process.env.AI_PROVIDER || 'keywords',
   sttUrl: process.env.STT_URL || '',
+  /** Shared secret with SHSMS `VOIP_ACTIVATION_SECRET` (Bearer for /api/v1/voip/activation/verify). */
+  voipActivationSecret: String(process.env.VOIP_ACTIVATION_SECRET || '').trim(),
+  /** SHSMS base for call-number activation (local panel default :18765). */
+  shsmsVoipBaseUrl: String(process.env.SHSMS_VOIP_BASE_URL || process.env.SHSMS_BASE_URL || 'http://127.0.0.1:18765').trim().replace(/\/+$/, ''),
 };
