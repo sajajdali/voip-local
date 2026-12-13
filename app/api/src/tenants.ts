@@ -19,6 +19,44 @@ export function faDid(s: any) {
   return String(s ?? '').replace(/\d/g, d => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]);
 }
 
+/**
+ * Clear Persian error when a DID is already bound to another tenant/user.
+ * Include the number (Persian digits). Used by create / assign / shsms activate / did-check.
+ */
+export function didAlreadyAssignedMessage(did: string) {
+  return `این شماره ${faDid(did)} به کاربری دیگر تخصیص داده شده`;
+}
+
+export function isPrismaUniqueViolation(e: unknown): boolean {
+  return !!(e && typeof e === 'object' && (e as any).code === 'P2002');
+}
+
+/** Throw BadRequest when `other` is a DidAssignment owned by a different tenant (or same tenant if `allowSame` is false). */
+export function throwIfDidTaken(
+  other: { tenantId: string } | null | undefined,
+  did: string,
+  opts?: { selfTenantId?: string; sameTenantMessage?: string },
+) {
+  if (!other) return;
+  if (opts?.selfTenantId && other.tenantId === opts.selfTenantId) {
+    throw new BadRequestException(opts.sameTenantMessage || `شماره ${faDid(did)} قبلاً به همین مستأجر تخصیص داده شده`);
+  }
+  throw new BadRequestException(didAlreadyAssignedMessage(did));
+}
+
+/** Insert DidAssignment; map unique-constraint races to the clear Persian error. */
+export async function createDidAssignmentSafe(
+  db: { didAssignment: { create: (args: any) => Promise<any> } },
+  data: { did: string; tenantId: string; userId?: string | null; note?: string | null },
+) {
+  try {
+    return await db.didAssignment.create({ data });
+  } catch (e) {
+    if (isPrismaUniqueViolation(e)) throw new BadRequestException(didAlreadyAssignedMessage(data.did));
+    throw e;
+  }
+}
+
 export function slugify(name: string) {
   const base = String(name || '')
     .trim()
@@ -414,10 +452,7 @@ export class TenantsController {
         include: { tenant: { select: { name: true, slug: true } }, user: { select: { username: true, name: true } } },
       });
       if (other) {
-        const who = other.user?.username
-          ? `کاربر ${other.user.username}`
-          : `مستأجر «${other.tenant.name}»`;
-        return { ok: false, did, free: false, message: `شماره ${faDid(did)} قبلاً به ${who} اختصاص یافته` };
+        return { ok: false, did, free: false, message: didAlreadyAssignedMessage(did) };
       }
       return { ok: true, did, free: true, message: `شماره ${faDid(did)} آزاد است` };
     } catch (e) {
@@ -549,12 +584,8 @@ export class TenantsController {
     }
     const dids = suffixes.map(s => didFromSuffix(s));
     for (const did of dids) {
-      const other = await this.db.didAssignment.findUnique({
-        where: { did },
-        include: { tenant: { select: { name: true } }, user: { select: { username: true } } },
-      });
-      if (other?.user?.username) throw new BadRequestException(`شماره ${faDid(did)} قبلاً به کاربر ${other.user.username} اختصاص یافته`);
-      if (other) throw new BadRequestException(`شماره ${faDid(did)} قبلاً به مستأجر «${other.tenant.name}» اختصاص یافته`);
+      const other = await this.db.didAssignment.findUnique({ where: { did } });
+      throwIfDidTaken(other, did);
     }
 
     let slug = String(b.slug || '').trim().toLowerCase() || slugify(name);
@@ -588,7 +619,7 @@ export class TenantsController {
       },
     });
     for (const did of dids) {
-      await this.db.didAssignment.create({ data: { did, tenantId: t.id, userId: u.id } });
+      await createDidAssignmentSafe(this.db, { did, tenantId: t.id, userId: u.id });
     }
     // Auto outbound/CLI rows for every assigned DID (31985 pool trunk only).
     await this.tenants.resyncOutbound(t.id, me.id).catch(() => null);
@@ -736,26 +767,13 @@ export class TenantsController {
       bindUser = { id: u.id, username: u.username, name: u.name };
     }
 
-    const other = await this.db.didAssignment.findUnique({
-      where: { did },
-      include: { tenant: { select: { name: true } }, user: { select: { username: true, name: true } } },
-    });
-    if (other) {
-      if (other.user?.username) {
-        throw new BadRequestException(`شماره ${faDid(did)} قبلاً به کاربر ${other.user.username} اختصاص یافته`);
-      }
-      if (other.tenantId === id) {
-        throw new BadRequestException(`شماره ${faDid(did)} قبلاً به همین مستأجر تخصیص داده شده`);
-      }
-      throw new BadRequestException(`شماره ${faDid(did)} قبلاً به مستأجر «${other.tenant.name}» اختصاص یافته`);
-    }
+    const other = await this.db.didAssignment.findUnique({ where: { did } });
+    throwIfDidTaken(other, did, { selfTenantId: id });
 
-    const row = await this.db.didAssignment.create({
-      data: {
-        did, tenantId: id,
-        userId: bindUser?.id || null,
-        note: String(b.note || '').trim().slice(0, 120) || null,
-      },
+    const row = await createDidAssignmentSafe(this.db, {
+      did, tenantId: id,
+      userId: bindUser?.id || null,
+      note: String(b.note || '').trim().slice(0, 120) || null,
     });
     await this.tenants.syncOutboundAdd(id, did, me.id).catch(() => null);
     await this.db.auditLog.create({

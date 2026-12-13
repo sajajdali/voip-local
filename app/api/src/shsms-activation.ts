@@ -6,7 +6,9 @@ import { CurrentUser, Me, Perm } from './auth';
 import { ConfigStore } from './config';
 import { env } from './env';
 import { PrismaService } from './prisma.service';
-import { faDid, normalizePoolDid, TenantsService } from './tenants';
+import {
+  createDidAssignmentSafe, didAlreadyAssignedMessage, faDid, normalizePoolDid, TenantsService,
+} from './tenants';
 
 export const SHSMS_TRUNK_ID = 'tshsms';
 export const SHSMS_TRUNK_NAME = 'shsms';
@@ -215,10 +217,8 @@ export class ShsmsActivationService {
           message: `شماره ${faDid(did)} قبلاً به مستأجر «${tenant.name}» تخصیص داده شده بود`,
         };
       }
-      if (other.user?.username) {
-        throw new BadRequestException(`شماره ${faDid(did)} قبلاً به کاربر ${other.user.username} اختصاص یافته`);
-      }
-      throw new BadRequestException(`شماره ${faDid(did)} قبلاً به مستأجر «${other.tenant.name}» اختصاص یافته`);
+      // Bound to a different tenant/user — clear Persian error with the number.
+      throw new BadRequestException(didAlreadyAssignedMessage(did));
     }
 
     const note = [
@@ -227,13 +227,11 @@ export class ShsmsActivationService {
       verified.expires_at ? ('exp:' + String(verified.expires_at).slice(0, 10)) : '',
     ].filter(Boolean).join(' · ').slice(0, 120);
 
-    await this.db.didAssignment.create({
-      data: {
-        did,
-        tenantId,
-        userId: bindUser?.id || null,
-        note: note || 'shsms',
-      },
+    await createDidAssignmentSafe(this.db, {
+      did,
+      tenantId,
+      userId: bindUser?.id || null,
+      note: note || 'shsms',
     });
     await this.tenants.syncOutboundAdd(tenantId, did, me.id).catch(() => null);
     await this.db.auditLog.create({

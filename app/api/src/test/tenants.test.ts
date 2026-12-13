@@ -2,8 +2,12 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { generate } from '../asterisk/generator';
 import { can, permsOf, PLATFORM_SECTIONS } from '../perms';
-import { isPoolDid, normalizePoolDid, DID_POOL_MIN, DID_POOL_MAX, tenantAdminPerms } from '../tenants';
+import {
+  isPoolDid, normalizePoolDid, DID_POOL_MIN, DID_POOL_MAX, tenantAdminPerms,
+  didAlreadyAssignedMessage, throwIfDidTaken, isPrismaUniqueViolation, createDidAssignmentSafe, faDid,
+} from '../tenants';
 import { isSuperAdmin } from '../auth';
+import { BadRequestException } from '@nestjs/common';
 import {
   cleanFeatures, featureAllows, normalizeInboundDid, prefixDest, prefixDestIfOwned, prefixEntityId, prefixTenantCollection, tenantPrefix,
 } from '../tenant-scope';
@@ -30,6 +34,43 @@ describe('DID pool 31985', () => {
     assert.equal(normalizeInboundDid('9831985007'), '31985007');
     assert.equal(normalizeInboundDid('009831985007'), '31985007');
     assert.equal(normalizeInboundDid('31985007'), '31985007');
+  });
+});
+
+describe('DID already-assigned Persian error', () => {
+  it('includes the number in Persian digits', () => {
+    const msg = didAlreadyAssignedMessage('31985007');
+    assert.equal(msg, `این شماره ${faDid('31985007')} به کاربری دیگر تخصیص داده شده`);
+    assert.match(msg, /۳۱۹۸۵۰۰۷/);
+    assert.match(msg, /به کاربری دیگر تخصیص داده شده/);
+  });
+  it('throwIfDidTaken ignores free numbers', () => {
+    assert.doesNotThrow(() => throwIfDidTaken(null, '31985001'));
+  });
+  it('throwIfDidTaken errors when owned by another tenant', () => {
+    assert.throws(
+      () => throwIfDidTaken({ tenantId: 'other' }, '31985021'),
+      (e: any) => e instanceof BadRequestException && String(e.message).includes(didAlreadyAssignedMessage('31985021')),
+    );
+  });
+  it('throwIfDidTaken uses same-tenant message when selfTenantId matches', () => {
+    assert.throws(
+      () => throwIfDidTaken({ tenantId: 'tenA' }, '31985021', { selfTenantId: 'tenA' }),
+      /همین مستأجر/,
+    );
+  });
+  it('maps Prisma P2002 races to the same Persian message', async () => {
+    assert.equal(isPrismaUniqueViolation({ code: 'P2002' }), true);
+    assert.equal(isPrismaUniqueViolation(new Error('x')), false);
+    const db = {
+      didAssignment: {
+        create: async () => { const e: any = new Error('Unique constraint'); e.code = 'P2002'; throw e; },
+      },
+    };
+    await assert.rejects(
+      () => createDidAssignmentSafe(db, { did: '31985099', tenantId: 't1' }),
+      (e: any) => e instanceof BadRequestException && String(e.message).includes(didAlreadyAssignedMessage('31985099')),
+    );
   });
 });
 
