@@ -3433,12 +3433,14 @@ class LiveApp extends React.Component {
   }
 
   async loadOpconn() {
-    const f = { from: TODAY, to: TODAY, op: 'all', ...(this.state.ocF || {}) };
+    const f = { from: TODAY, to: TODAY, op: 'all', outcome: 'all', ...(this.state.ocF || {}) };
     const seq = (this._ocSeq = (this._ocSeq || 0) + 1);
     this.setState({ ocBusy: true, ocErr: null });
     try {
-      const q = '?from=' + encodeURIComponent(f.from) + '&to=' + encodeURIComponent(f.to) + '&op=' + encodeURIComponent(f.op || 'all');
-      const d = await api('/reports/opconn' + q);
+      const q = '?from=' + encodeURIComponent(f.from) + '&to=' + encodeURIComponent(f.to)
+        + '&op=' + encodeURIComponent(f.op || 'all')
+        + '&outcome=' + encodeURIComponent(f.outcome || 'all');
+      const d = await api('/reports/zibayar' + q);
       if (seq !== this._ocSeq) return; // stale response after a newer filter pick
       // Do not rewrite ocF here — that used to retrigger componentDidUpdate in a loop.
       this.setState({ ocData: d, ocBusy: false });
@@ -3450,7 +3452,8 @@ class LiveApp extends React.Component {
 
   opconnVals(s) {
     const fa = n => String(n ?? '').replace(/\d/g, d => '۰۱۲۳۴۵۶۷۸۹'[d]);
-    const f = { from: TODAY, to: TODAY, op: 'all', ...(s.ocF || {}) };
+    const mmss = sec => { const n = Math.max(0, +sec || 0); return fa(String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0')); };
+    const f = { from: TODAY, to: TODAY, op: 'all', outcome: 'all', ...(s.ocF || {}) };
     const setF = (o, reload) => this.setState({ ocF: { ...f, ...o } }, reload ? () => this.loadOpconn() : undefined);
     const quick = [
       { id: 'today', label: 'امروز', from: TODAY, to: TODAY },
@@ -3478,15 +3481,58 @@ class LiveApp extends React.Component {
       }));
     };
     const prefBars = bar(d && d.charts && d.charts.preferred, ['#0E7C7B', '#B42318']);
+    const failBars = bar(d && d.charts && d.charts.failFate, ['#1D4E89', '#8A5A00']);
     const queueBars = bar(d && d.charts && d.charts.queue, ['#1D4E89', '#8A5A00']);
     const dossierBars = bar(d && d.charts && d.charts.dossier, ['#0E7C7B', '#8A5A00', '#5B4B8A', '#7A889C']);
-    const ops = [{ v: 'all', label: 'همه اپراتورها' }, ...((d && d.ops) || []).map(o => ({
+    const ops = [{ v: 'all', label: 'همه داخلی‌ها' }, ...((d && d.ops) || []).map(o => ({
       v: o.ext, label: (o.name || ('داخلی ' + fa(o.ext))) + ' · داخلی ' + fa(o.ext),
     }))];
+    const outcomes = [
+      { v: 'all', label: 'همهٔ تلاش‌های زیبایار' },
+      { v: 'zibayar', label: 'زیبایار پاسخ داد' },
+      { v: 'other', label: 'دیگری پاسخ داد' },
+      { v: 'missed', label: 'بی‌پاسخ ماند' },
+    ].map(o => {
+      const on = (f.outcome || 'all') === o.v;
+      return { ...o, pick: () => setF({ outcome: o.v }, true), bd: on ? '#0E7C7B' : '#E3E8EF', bg: on ? '#E3F2F1' : '#fff', fg: on ? '#0A5C5B' : '#3A4A63' };
+    });
+    const ST = { answered: ['پاسخ‌داده', '#3d6a0c', '#eef5e3'], missed: ['بی‌پاسخ', '#b42318', '#fdeceb'], voicemail: ['پیام صوتی', '#1D4E89', '#E8F0FA'], transferred: ['انتقال‌یافته', '#8a5a00', '#fcf3e0'] };
+    const OUT = {
+      zibayar: { label: 'زیبایار پاسخ داد', bg: '#E3F2F1', fg: '#0A5C5B' },
+      other: { label: 'دیگری پاسخ داد', bg: '#E8F0FA', fg: '#1D4E89' },
+      missed: { label: 'بی‌پاسخ', bg: '#fdeceb', fg: '#b42318' },
+    };
+    const callRows = ((d && d.calls) || []).map((c, i) => {
+      const [stLabel, stFg, stBg] = ST[c.st] || [c.st, '#3A4A63', '#EEF1F5'];
+      const oc = OUT[c.outcome] || { label: c.outcomeLabel || '—', bg: '#EEF1F5', fg: '#5B6B82' };
+      const zibText = c.zibayarExt ? ((c.zibayarName || 'داخلی') + ' · ' + fa(c.zibayarExt)) : '—';
+      const ansText = c.answerExt ? ((c.answerName || 'داخلی') + ' · ' + fa(c.answerExt)) : (c.outcome === 'missed' ? 'کسی پاسخ نداد' : '—');
+      const instead = c.outcome === 'other' ? ansText : (c.outcome === 'missed' ? 'کسی پاسخ نداد' : '—');
+      return {
+        n: fa(i + 1), id: c.id, when: fa(c.date) + ' · ' + fa(c.time),
+        phone: c.phone, name: c.name || 'بدون نام', did: c.did ? fa(c.did) : '—',
+        queue: c.queue || '—', wait: fa(c.wait || 0) + ' ث', dur: c.dur ? mmss(c.dur) : '—',
+        attempted: 'بله', zibayar: zibText,
+        zibOk: !!c.zibayarAnswered, zibAns: c.zibayarAnswered ? 'بله — خودش پاسخ داد' : 'خیر',
+        instead, ansText,
+        outcome: oc.label, outBg: oc.bg, outFg: oc.fg,
+        stLabel, stFg, stBg,
+        open: () => {
+          if (this.calls.some(x => x.id === c.id)) this.setState({ cvId: c.id });
+          else this.toast('این تماس در فهرست بارگذاری‌شده نیست؛ بازهٔ لیست تماس‌ها را بزرگ‌تر کنید');
+        },
+      };
+    });
+    const failRows = ((d && d.failAnsweredBy) || []).map((o, i) => ({
+      rank: fa(i + 1), ext: fa(o.ext), name: o.name || ('داخلی ' + fa(o.ext)), n: fa(o.n),
+      share: sum && sum.failed ? fa(Math.round((o.n / sum.failed) * 1000) / 10) + '٪' : '—',
+      w: (sum && sum.failed ? Math.max(4, Math.round(o.n / sum.failed * 100)) : 0) + '%',
+    }));
     const rows = ((d && d.operators) || []).map((o, i) => ({
       rank: fa(i + 1), ext: fa(o.ext), name: o.name || ('داخلی ' + fa(o.ext)),
       prefAttempts: fa(o.prefAttempts), prefAnswered: fa(o.prefAnswered), prefMissed: fa(o.prefMissed),
       prefRate: fa(o.prefAnswerRate) + '٪',
+      tookAfterMiss: fa(o.tookAfterMiss || 0),
       queueConnect: fa(o.queueConnect), queueAbandon: fa(o.queueAbandon),
       answered: fa(o.answered),
       newNumbers: fa(o.newNumbers), newPct: fa(o.newPct) + '٪',
@@ -3499,30 +3545,36 @@ class LiveApp extends React.Component {
       ],
     }));
     const kpis = sum ? [
-      { label: 'تلاش زنگ ترجیحی', value: fa(sum.prefAttempts), sub: 'پاسخ ' + fa(sum.prefAnswered) + ' · بی‌پاسخ ' + fa(sum.prefMissed) + ' · نرخ ' + fa(sum.prefAnswerRate) + '٪', color: '#0B2545' },
+      { label: 'درخواست اتصال زیبایار', value: fa(sum.wanted ?? sum.prefAttempts), sub: 'از ' + fa(d.inboundTotal || 0) + ' تماس ورودی · نرخ موفقیت ' + fa(sum.successRate ?? sum.prefAnswerRate) + '٪', color: '#0B2545' },
+      { label: 'زیبایار پاسخ داد', value: fa(sum.succeeded ?? sum.prefAnswered), sub: 'خودِ عامل زیبایار گوشی را برداشت', color: '#0E7C7B' },
+      { label: 'زیبایار پاسخ نداد', value: fa(sum.failed ?? sum.prefMissed), sub: 'دیگری پاسخ داد ' + fa(sum.failAnsweredOther || 0) + ' · بی‌پاسخ ' + fa(sum.failUnanswered || 0), color: '#B42318' },
       { label: 'وصل از صف', value: fa(sum.queueConnect), sub: 'رهاشده ' + fa(sum.queueAbandon) + ' · نرخ وصل ' + fa(sum.queueAnswerRate) + '٪', color: '#1D4E89' },
-      { label: 'شمارهٔ جدید (پاسخ‌شده)', value: fa(sum.newNumbers), sub: fa(sum.newPct) + '٪ از ' + fa(sum.answeredTotal) + ' پاسخ', color: '#0E7C7B' },
-      { label: 'بدون نوبت (پاسخ‌شده)', value: fa(sum.noAppt), sub: fa(sum.noApptPct) + '٪ از پاسخ‌ها', color: '#8A5A00' },
       { label: 'نوبت قبلی / ویژه', value: fa(sum.priorVip), sub: fa(sum.priorVipPct) + '٪ از پروندهٔ سامانه بیماران', color: '#5B4B8A' },
     ] : [];
     const chartCards = [
-      { title: 'زنگ ترجیحی عامل', hint: 'بر اساس شناسهٔ عامل در پرونده', bars: prefBars },
+      { title: 'نتیجه اتصال زیبایار', hint: 'زنگ به عامل زیبایارِ تماس‌گیرنده (Kamilo / پرونده)', bars: prefBars },
+      { title: 'بعد از بی‌پاسخی زیبایار', hint: 'آیا کس دیگری تماس را گرفت؟', bars: failBars },
       { title: 'صف انتظار', hint: 'وصل شدن به اپراتور در برابر رها کردن صف', bars: queueBars },
       { title: 'ترکیب پاسخ‌ها', hint: 'بر اساس پروندهٔ بیمار در سامانه', bars: dossierBars },
     ];
+    const hasWanted = !!(sum && (sum.wanted || sum.prefAttempts));
     return {
       oc: {
         ready: true,
-        f, quick,
+        f, quick, outcomes,
         pick: { from: v => setF({ from: v }), to: v => setF({ to: v }) },
-        ops, op: f.op || 'all', setOp: e => setF({ op: e.target.value }),
+        ops, op: f.op || 'all', setOp: e => setF({ op: e.target.value }, true),
         apply: () => this.loadOpconn(),
         busy: !!s.ocBusy, loading: !!s.ocBusy && !d,
-        empty: !s.ocBusy && !!d && !(sum && (sum.prefAttempts || sum.queueConnect || sum.queueAbandon || sum.answeredTotal)),
-        has: !!(sum && (sum.prefAttempts || sum.queueConnect || sum.queueAbandon || sum.answeredTotal)),
+        empty: !s.ocBusy && !!d && !hasWanted,
+        has: hasWanted,
         err: s.ocErr,
-        period: d ? ('بازهٔ ' + fa(d.from) + ' تا ' + fa(d.to) + (f.op && f.op !== 'all' ? ' · داخلی ' + fa(f.op) : '')) : 'بازه را انتخاب کنید و «اعمال فیلتر» را بزنید',
-        kpis, chartCards, prefBars, queueBars, dossierBars, rows, hasRows: rows.length > 0,
+        period: d ? ('بازهٔ ' + fa(d.from) + ' تا ' + fa(d.to) + (f.op && f.op !== 'all' ? ' · داخلی ' + fa(f.op) : '') + (f.outcome && f.outcome !== 'all' ? ' · فیلتر نتیجه' : '')) : 'بازه را انتخاب کنید',
+        inboundNote: d ? (fa(d.inboundTotal || 0) + ' تماس ورودی در بازه · ' + fa((d.calls || []).length) + ' ردیف در جدول') : '',
+        kpis, chartCards, prefBars, failBars, queueBars, dossierBars,
+        rows, hasRows: rows.length > 0,
+        callRows, hasCalls: callRows.length > 0,
+        failRows, hasFail: failRows.length > 0,
       },
     };
   }

@@ -129,8 +129,8 @@ export default function AppView({ vm }) {
                     {(vm.can?.opconn) ? (<>
                       <button onClick={vm.nav?.opconn?.go} style={{display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "10px", textAlign: "right", border: "none", background: vm.nav?.opconn?.sbg, padding: "10px 12px", borderRadius: "12px", cursor: "pointer", fontFamily: "inherit", width: "100%"}} styleHover="background:#F3F5F8">
                         <span style={{display: "flex", flexDirection: "column", gap: "2px"}}>
-                          <span style={{fontSize: "13px", fontWeight: "600", color: "#0B2545"}}>{"ارتباط با اپراتورها"}</span>
-                          <span style={{fontSize: "11px", color: "#5B6B82"}}>{"زنگ ترجیحی، صف، شمارهٔ جدید و نوبت/ویژه"}</span>
+                          <span style={{fontSize: "13px", fontWeight: "600", color: "#0B2545"}}>{"اتصال زیبایار"}</span>
+                          <span style={{fontSize: "11px", color: "#5B6B82"}}>{"تلاش اتصال، پاسخ زیبایار، و اینکه چه کسی جواب داد"}</span>
                         </span>
                         <span style={{fontSize: "11px", color: "#5B6B82", fontWeight: "600"}}>{vm.nav?.opconn?.count}</span>
                       </button>
@@ -466,7 +466,7 @@ export default function AppView({ vm }) {
           <div className="cc-sub" style={{maxWidth: "1440px", margin: "0 auto", padding: "0 28px", display: "flex", flexWrap: "wrap", gap: "2px", alignItems: "center"}}>
             <span style={{fontSize: "11px", fontWeight: "700", color: "#0E7C7B", paddingLeft: "10px", whiteSpace: "nowrap"}}>{"گزارش‌ها"}</span>
             {(vm.can?.opconn) ? (<>
-              <button onClick={vm.nav?.opconn?.go} style={{border: "none", background: "transparent", color: vm.nav?.opconn?.sfg, padding: "13px 10px 11px", borderBottom: `2.5px solid ${vm.nav?.opconn?.ul}`, fontSize: "12.5px", fontWeight: "600", whiteSpace: "nowrap", cursor: "pointer", fontFamily: "inherit"}}>{"ارتباط با اپراتورها"}</button>
+              <button onClick={vm.nav?.opconn?.go} style={{border: "none", background: "transparent", color: vm.nav?.opconn?.sfg, padding: "13px 10px 11px", borderBottom: `2.5px solid ${vm.nav?.opconn?.ul}`, fontSize: "12.5px", fontWeight: "600", whiteSpace: "nowrap", cursor: "pointer", fontFamily: "inherit"}}>{"اتصال زیبایار"}</button>
             </>) : null}
             {(vm.can?.reports) ? (<>
               <button onClick={vm.nav?.reports?.go} style={{border: "none", background: "transparent", color: vm.nav?.reports?.sfg, padding: "13px 10px 11px", borderBottom: `2.5px solid ${vm.nav?.reports?.ul}`, fontSize: "12.5px", fontWeight: "600", whiteSpace: "nowrap", cursor: "pointer", fontFamily: "inherit"}}>{"گزارش‌ساز"}</button>
@@ -6534,6 +6534,205 @@ export default function AppView({ vm }) {
             </>) : null}
           </div>
         </>) : null}
+        {(vm.is?.opconn) ? (<>
+          <div style={{display: "flex", flexDirection: "column", gap: "18px"}}>
+            <div style={{position: "relative", overflow: "hidden", display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: "16px", flexWrap: "wrap", padding: "26px 28px", borderRadius: "24px", background: "linear-gradient(120deg,#FFFFFF 0%,#EEF8F7 55%,#E2ECFA 100%)", border: "1px solid #E3E8EF", boxShadow: "0 18px 40px -28px rgba(11,37,69,.35)", width: "100%"}}>
+              <span style={{position: "absolute", left: "-60px", top: "-80px", width: "260px", height: "260px", borderRadius: "50%", border: "34px solid rgba(14,124,123,.07)", pointerEvents: "none"}} />
+              <div style={{minWidth: "0", position: "relative", flex: "1 1 320px"}}>
+                <div style={{display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "11px", fontWeight: "700", color: "#0A5C5B", background: "#E3F2F1", border: "1px solid #C7E6E3", padding: "3px 11px", borderRadius: "999px", marginBottom: "8px", whiteSpace: "nowrap", width: "max-content", maxWidth: "100%"}}>{"تحلیل و گزارش"}</div>
+                <h1 style={{margin: "0", fontFamily: "'Noto Kufi Arabic',sans-serif", fontSize: "22px", fontWeight: "700", color: "#0B2545", lineHeight: "1.55"}}>{"گزارش اتصال زیبایار"}</h1>
+                <div style={{fontSize: "13px", color: "#5B6B82", marginTop: "2px", maxWidth: "780px", lineHeight: "1.9"}}>
+                  {"برای هر تماس ورودی: آیا به زیبایار زنگ خورد؟ آیا خودش پاسخ داد؟ اگر نه، کدام داخلی جواب داد؟ · "}{vm.oc?.period}
+                </div>
+              </div>
+              {(vm.oc?.busy) ? (<>
+                <span style={{position: "relative", fontSize: "12px", color: "#1D4E89", fontWeight: "700"}}>{"در حال به‌روزرسانی…"}</span>
+              </>) : null}
+            </div>
+            <div style={{background: "#fff", border: "1px solid #E3E8EF", borderRadius: "20px", padding: "16px 18px", display: "flex", flexDirection: "column", gap: "12px"}}>
+              <div style={{display: "flex", gap: "6px", flexWrap: "wrap"}}>
+                {(vm.oc?.quick || []).map((qd, __i8) => <React.Fragment key={__i8}>
+                  <button onClick={qd?.pick} style={{border: `1px solid ${qd?.bd}`, background: qd?.bg, color: qd?.fg, padding: "7px 14px", borderRadius: "999px", fontSize: "12px", fontWeight: "700", cursor: "pointer", fontFamily: "inherit"}}>{qd?.label}</button>
+                </React.Fragment>)}
+              </div>
+              <div style={{display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))", gap: "10px", alignItems: "end"}}>
+                <JalaliDatePicker label="از تاریخ" value={vm.oc?.f?.from} rangeStart={vm.oc?.f?.from} rangeEnd={vm.oc?.f?.to} onChange={vm.oc?.pick?.from} />
+                <JalaliDatePicker label="تا تاریخ" value={vm.oc?.f?.to} rangeStart={vm.oc?.f?.from} rangeEnd={vm.oc?.f?.to} onChange={vm.oc?.pick?.to} />
+                <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82"}}>
+                  {"داخلی زیبایار / پاسخ‌دهنده "}
+                  <select value={vm.oc?.op} onChange={vm.oc?.setOp} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "9px 10px", fontSize: "13px", outline: "none", background: "#fff", color: "#16213A", fontFamily: "inherit"}}>
+                    {(vm.oc?.ops || []).map((o, __i10) => <React.Fragment key={__i10}>
+                      <option value={o?.v}>{o?.label}</option>
+                    </React.Fragment>)}
+                  </select>
+                </label>
+                <button onClick={vm.oc?.apply} style={{background: "#0B2545", color: "#fff", border: "none", padding: "11px 16px", borderRadius: "12px", fontSize: "13px", fontWeight: "700", cursor: "pointer", fontFamily: "inherit", height: "42px"}}>{"اعمال فیلتر"}</button>
+              </div>
+              <div style={{display: "flex", gap: "6px", flexWrap: "wrap", alignItems: "center"}}>
+                <span style={{fontSize: "12px", color: "#5B6B82"}}>{"نتیجه"}</span>
+                {(vm.oc?.outcomes || []).map((o, __i8) => <React.Fragment key={__i8}>
+                  <button onClick={o?.pick} style={{border: `1px solid ${o?.bd}`, background: o?.bg, color: o?.fg, padding: "6px 12px", borderRadius: "999px", fontSize: "12px", fontWeight: "700", cursor: "pointer", fontFamily: "inherit"}}>{o?.label}</button>
+                </React.Fragment>)}
+              </div>
+              <div style={{fontSize: "11px", color: "#7A889C"}}>{vm.oc?.inboundNote}</div>
+            </div>
+            {(vm.oc?.err) ? (<>
+              <div style={{background: "#fdeceb", border: "1px solid #f3c0bb", borderRadius: "16px", padding: "14px 16px", color: "#b42318", fontSize: "13px"}}>{vm.oc?.err}</div>
+            </>) : null}
+            {(vm.oc?.loading) ? (<>
+              <div style={{background: "#fff", border: "1px solid #E3E8EF", borderRadius: "20px", padding: "40px", textAlign: "center", color: "#7A889C", fontSize: "13px"}}>{"در حال دریافت گزارش زیبایار…"}</div>
+            </>) : null}
+            {(vm.oc?.empty) ? (<>
+              <div style={{background: "#fff", border: "1px solid #E3E8EF", borderRadius: "20px", padding: "40px 24px", textAlign: "center", display: "flex", flexDirection: "column", gap: "6px", alignItems: "center"}}>
+                <div style={{fontWeight: "800", fontSize: "15px", color: "#0B2545"}}>{"در این بازه تلاش اتصال زیبایار ثبت نشده"}</div>
+                <div style={{fontSize: "12.5px", color: "#5B6B82", lineHeight: "1.9", maxWidth: "560px"}}>
+                  {"وقتی تماس ورودی عامل زیبایار داشته باشد و دیال‌پلن به او زنگ بزند، اینجا دیده می‌شود. بازه بزرگ‌تری انتخاب کنید یا از فعال بودن «اتصال به زیبایار» در ابتدای تماس مطمئن شوید."}
+                </div>
+              </div>
+            </>) : null}
+            {(vm.oc?.has) ? (<>
+              <div style={{display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: "12px"}}>
+                {(vm.oc?.kpis || []).map((k, __i8) => <React.Fragment key={__i8}>
+                  <div style={{background: "#fff", border: "1px solid #E3E8EF", borderRadius: "18px", padding: "14px 16px", boxShadow: "0 1px 2px rgba(11,37,69,.04),0 14px 34px -24px rgba(11,37,69,.22)"}}>
+                    <div style={{fontSize: "12px", color: "#5B6B82"}}>{k?.label}</div>
+                    <div style={{fontSize: "22px", fontWeight: "800", marginTop: "4px", color: k?.color}}>{k?.value}</div>
+                    <div style={{fontSize: "11px", color: "#7A889C", marginTop: "2px", minHeight: "15px", lineHeight: "1.6"}}>{k?.sub}</div>
+                  </div>
+                </React.Fragment>)}
+              </div>
+              <div style={{display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(260px,1fr))", gap: "14px"}}>
+                {(vm.oc?.chartCards || []).map((card, __i8) => <React.Fragment key={__i8}>
+                  <div style={{background: "#fff", border: "1px solid #E3E8EF", borderRadius: "18px", padding: "16px 18px", display: "flex", flexDirection: "column", gap: "10px"}}>
+                    <div style={{fontWeight: "800", fontSize: "14px", color: "#0B2545"}}>{card?.title}</div>
+                    <div style={{fontSize: "11px", color: "#7A889C", marginTop: "-6px"}}>{card?.hint}</div>
+                    <div style={{display: "flex", height: "14px", borderRadius: "99px", overflow: "hidden", background: "#EEF1F5"}}>
+                      {(card?.bars || []).map((b, __i11) => <React.Fragment key={__i11}>
+                        <span title={b?.tip} style={{display: "block", height: "100%", width: b?.w, background: b?.color}} />
+                      </React.Fragment>)}
+                    </div>
+                    <div style={{display: "flex", flexDirection: "column", gap: "4px"}}>
+                      {(card?.bars || []).map((b, __i11) => <React.Fragment key={__i11}>
+                        <div style={{display: "flex", alignItems: "center", gap: "8px", fontSize: "12px"}}>
+                          <span style={{width: "10px", height: "10px", borderRadius: "3px", background: b?.color, flexShrink: "0"}} />
+                          <span style={{flex: "1", color: "#3A4A63"}}>{b?.label}</span>
+                          <b style={{color: "#0B2545"}}>{b?.nText}</b>
+                          <span style={{color: "#7A889C", minWidth: "40px", textAlign: "left"}}>{b?.pctText}</span>
+                        </div>
+                      </React.Fragment>)}
+                    </div>
+                  </div>
+                </React.Fragment>)}
+              </div>
+              {(vm.oc?.hasFail) ? (<>
+                <div style={{background: "#fff", border: "1px solid #E3E8EF", borderRadius: "20px", padding: "18px 20px", display: "flex", flexDirection: "column", gap: "12px", boxShadow: "0 1px 2px rgba(11,37,69,.04),0 14px 34px -24px rgba(11,37,69,.22)"}}>
+                  <div style={{fontWeight: "800", fontSize: "15px", color: "#0B2545"}}>{"بعد از بی‌پاسخی زیبایار، چه کسی پاسخ داد؟"}</div>
+                  <div style={{fontSize: "11px", color: "#7A889C", marginTop: "-6px"}}>{"جمع تماس‌هایی که زیبایار جواب نداد و داخلی دیگری گوشی را برداشت"}</div>
+                  {(vm.oc?.failRows || []).map((r, __i9) => <React.Fragment key={__i9}>
+                    <div style={{display: "flex", alignItems: "center", gap: "10px", fontSize: "12px"}}>
+                      <span style={{width: "24px", height: "24px", borderRadius: "8px", background: "#0B2545", color: "#fff", display: "grid", placeItems: "center", fontSize: "11px", fontWeight: "800", flexShrink: "0"}}>{r?.rank}</span>
+                      <span style={{width: "150px", fontWeight: "700", color: "#0B2545", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis"}}>{r?.name}</span>
+                      <span style={{width: "70px", color: "#5B6B82"}}>{"داخلی "}{r?.ext}</span>
+                      <div style={{flex: "1", height: "10px", background: "#EEF1F5", borderRadius: "99px", overflow: "hidden"}}>
+                        <span style={{display: "block", height: "100%", width: r?.w, background: "#1D4E89", borderRadius: "99px"}} />
+                      </div>
+                      <b style={{minWidth: "36px", textAlign: "left"}}>{r?.n}</b>
+                      <span style={{minWidth: "44px", color: "#7A889C", textAlign: "left"}}>{r?.share}</span>
+                    </div>
+                  </React.Fragment>)}
+                </div>
+              </>) : null}
+              <div style={{background: "#fff", border: "1px solid #E3E8EF", borderRadius: "20px", padding: "18px 20px", display: "flex", flexDirection: "column", gap: "12px", boxShadow: "0 1px 2px rgba(11,37,69,.04),0 14px 34px -24px rgba(11,37,69,.22)"}}>
+                <div style={{display: "flex", alignItems: "baseline", gap: "10px", flexWrap: "wrap"}}>
+                  <div style={{fontWeight: "800", fontSize: "15px", color: "#0B2545", flex: "1"}}>{"جزئیات هر تماس"}</div>
+                  <span style={{fontSize: "11px", color: "#7A889C"}}>{"روی ردیف بزنید تا پنل تماس باز شود"}</span>
+                </div>
+                {(vm.oc?.hasCalls) ? (<>
+                  <div style={{overflowX: "auto"}}>
+                    <table style={{width: "100%", borderCollapse: "collapse", fontSize: "12px", minWidth: "980px"}}>
+                      <thead>
+                        <tr style={{color: "#5B6B82", textAlign: "right"}}>
+                          <th style={{padding: "8px", fontWeight: "700"}}>{"#"}</th>
+                          <th style={{padding: "8px", fontWeight: "700"}}>{"زمان"}</th>
+                          <th style={{padding: "8px", fontWeight: "700"}}>{"تماس‌گیرنده"}</th>
+                          <th style={{padding: "8px", fontWeight: "700"}}>{"DID"}</th>
+                          <th style={{padding: "8px", fontWeight: "700"}}>{"زنگ به زیبایار؟"}</th>
+                          <th style={{padding: "8px", fontWeight: "700"}}>{"عامل زیبایار"}</th>
+                          <th style={{padding: "8px", fontWeight: "700"}}>{"زیبایار پاسخ داد؟"}</th>
+                          <th style={{padding: "8px", fontWeight: "700"}}>{"اگر نه، چه کسی؟"}</th>
+                          <th style={{padding: "8px", fontWeight: "700"}}>{"نتیجه"}</th>
+                          <th style={{padding: "8px", fontWeight: "700"}}>{"وضعیت تماس"}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {(vm.oc?.callRows || []).map((r, __i12) => <React.Fragment key={__i12}>
+                          <tr onClick={r?.open} style={{borderTop: "1px solid #EEF1F5", cursor: "pointer"}}>
+                            <td style={{padding: "9px 8px", color: "#7A889C"}}>{r?.n}</td>
+                            <td style={{padding: "9px 8px", whiteSpace: "nowrap"}}><b>{r?.when}</b></td>
+                            <td style={{padding: "9px 8px"}}>
+                              <div style={{fontWeight: "700"}}>{r?.name}</div>
+                              <div style={{color: "#5B6B82", direction: "ltr", display: "inline-block"}}>{r?.phone}</div>
+                            </td>
+                            <td style={{padding: "9px 8px", direction: "ltr"}}>{r?.did}</td>
+                            <td style={{padding: "9px 8px", fontWeight: "700", color: "#0A5C5B"}}>{r?.attempted}</td>
+                            <td style={{padding: "9px 8px"}}>{r?.zibayar}</td>
+                            <td style={{padding: "9px 8px", fontWeight: "700", color: r?.outFg}}>{r?.zibAns}</td>
+                            <td style={{padding: "9px 8px", fontWeight: "700"}}>{r?.instead}</td>
+                            <td style={{padding: "9px 8px"}}>
+                              <span style={{background: r?.outBg, color: r?.outFg, padding: "3px 10px", borderRadius: "999px", fontSize: "11px", fontWeight: "700", whiteSpace: "nowrap"}}>{r?.outcome}</span>
+                            </td>
+                            <td style={{padding: "9px 8px"}}>
+                              <span style={{background: r?.stBg, color: r?.stFg, padding: "3px 10px", borderRadius: "999px", fontSize: "11px", fontWeight: "700", whiteSpace: "nowrap"}}>{r?.stLabel}</span>
+                            </td>
+                          </tr>
+                        </React.Fragment>)}
+                      </tbody>
+                    </table>
+                  </div>
+                </>) : null}
+              </div>
+              {(vm.oc?.hasRows) ? (<>
+                <div style={{background: "#fff", border: "1px solid #E3E8EF", borderRadius: "20px", padding: "18px 20px", display: "flex", flexDirection: "column", gap: "12px"}}>
+                  <div style={{fontWeight: "800", fontSize: "15px", color: "#0B2545"}}>{"به تفکیک داخلی"}</div>
+                  <div style={{overflowX: "auto"}}>
+                    <table style={{width: "100%", borderCollapse: "collapse", fontSize: "12px", minWidth: "900px"}}>
+                      <thead>
+                        <tr style={{color: "#5B6B82", textAlign: "right"}}>
+                          <th style={{padding: "8px", fontWeight: "700"}}>{"#"}</th>
+                          <th style={{padding: "8px", fontWeight: "700"}}>{"داخلی"}</th>
+                          <th style={{padding: "8px", fontWeight: "700"}}>{"تلاش زیبایار"}</th>
+                          <th style={{padding: "8px", fontWeight: "700"}}>{"پاسخ زیبایار"}</th>
+                          <th style={{padding: "8px", fontWeight: "700"}}>{"بی‌پاسخ"}</th>
+                          <th style={{padding: "8px", fontWeight: "700"}}>{"نرخ"}</th>
+                          <th style={{padding: "8px", fontWeight: "700"}}>{"پاسخ بعد از miss"}</th>
+                          <th style={{padding: "8px", fontWeight: "700"}}>{"وصل صف"}</th>
+                          <th style={{padding: "8px", fontWeight: "700"}}>{"پاسخ کل"}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {(vm.oc?.rows || []).map((r, __i12) => <React.Fragment key={__i12}>
+                          <tr style={{borderTop: "1px solid #EEF1F5"}}>
+                            <td style={{padding: "8px"}}>{r?.rank}</td>
+                            <td style={{padding: "8px"}}>
+                              <b>{r?.name}</b>
+                              <span style={{color: "#7A889C"}}>{r?.ext}</span>
+                            </td>
+                            <td style={{padding: "8px"}}>{r?.prefAttempts}</td>
+                            <td style={{padding: "8px", color: "#0A5C5B", fontWeight: "700"}}>{r?.prefAnswered}</td>
+                            <td style={{padding: "8px", color: "#b42318", fontWeight: "700"}}>{r?.prefMissed}</td>
+                            <td style={{padding: "8px"}}>{r?.prefRate}</td>
+                            <td style={{padding: "8px", color: "#1D4E89", fontWeight: "700"}}>{r?.tookAfterMiss}</td>
+                            <td style={{padding: "8px"}}>{r?.queueConnect}</td>
+                            <td style={{padding: "8px", fontWeight: "800"}}>{r?.answered}</td>
+                          </tr>
+                        </React.Fragment>)}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </>) : null}
+            </>) : null}
+          </div>
+        </>) : null}
         {(vm.is?.users) ? (<>
           <div style={{display: "flex", flexDirection: "column", gap: "18px"}}>
             <div style={{position: "relative", overflow: "hidden", display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: "16px", flexWrap: "wrap", padding: "26px 28px", borderRadius: "24px", background: "linear-gradient(120deg,#FFFFFF 0%,#EEF8F7 55%,#E2ECFA 100%)", border: "1px solid #E3E8EF", boxShadow: "0 18px 40px -28px rgba(11,37,69,.35)", width: "100%", flex: "1 1 100%"}}>
@@ -9083,12 +9282,11 @@ export default function AppView({ vm }) {
                       {"نام ترانک"}
                       <input value={vm.vt?.f?.name} onChange={vm.vt?.set?.name} placeholder="مثلاً shsms یا خط مخابرات" style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "9px 12px", background: "#F7F9FC", fontSize: "13px", color: "#16213A", outline: "none", fontFamily: "inherit", width: "100%", minWidth: "0"}} />
                     </label>
-                    {(vm.vt?.showShsmsActivate) ? (<>
+                    {(vm.vt?.isShsms) ? (<>
                       <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82", fontWeight: "600", minWidth: "0", gridColumn: "1/-1"}}>
                         {"کد فعال‌سازی shsms"}
                         <textarea value={vm.vt?.actCode} onChange={vm.vt?.setActCode} rows="3" placeholder="کد ۶۴ کاراکتری را از پنل shsms اینجا بچسبانید" style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "10px 12px", background: "#F7F9FC", fontSize: "12px", color: "#16213A", outline: "none", fontFamily: "ui-monospace,SFMono-Regular,Menlo,monospace", width: "100%", minWidth: "0", direction: "ltr", textAlign: "left", resize: "vertical", lineHeight: "1.6"}} />
                       </label>
-                      {(vm.vt?.needTenantPick) ? (<>
                       <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82", fontWeight: "600", minWidth: "0"}}>
                         {"مستأجر مقصد"}
                         <select value={vm.vt?.actTenant} onChange={vm.vt?.setActTenant} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "9px 12px", background: "#F7F9FC", fontSize: "13px", color: "#16213A", outline: "none", fontFamily: "inherit", width: "100%", minWidth: "0"}}>
@@ -9098,7 +9296,6 @@ export default function AppView({ vm }) {
                           </React.Fragment>)}
                         </select>
                       </label>
-                      </>) : null}
                     </>) : null}
                     {(vm.vt?.notShsms) ? (<>
                       <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82", fontWeight: "600", minWidth: "0"}}>
@@ -9180,28 +9377,21 @@ export default function AppView({ vm }) {
                     </div>
                     {(t?.isShsms) ? (<>
                       <div style={{display: "flex", flexDirection: "column", gap: "10px", background: "#F7F9FC", border: "1px solid #E3E8EF", borderRadius: "12px", padding: "12px"}}>
-                        <div style={{display: "flex", justifyContent: "space-between", gap: "8px", flexWrap: "wrap", alignItems: "center"}}>
-                          <div style={{fontSize: "12px", fontWeight: "700", color: "#0A5C5B"}}>{"شماره‌های shsms"}</div>
-                          {(t?.openAddNumber) ? (<>
-                            <button onClick={t?.openAddNumber} style={{display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "6px", border: "none", background: "linear-gradient(135deg,#0E7C7B,#0A5C5B)", color: "#fff", padding: "7px 12px", borderRadius: "10px", fontSize: "12px", fontWeight: "700", cursor: "pointer", fontFamily: "inherit"}}>{"افزودن شماره"}</button>
-                          </>) : null}
-                        </div>
-                        {(t?.showShsmsActivate) ? (<>
-                          <textarea value={t?.actCode} onChange={t?.setActCode} rows="3" placeholder="کد ۶۴ کاراکتری را بچسبانید" style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "10px 12px", background: "#fff", fontSize: "12px", color: "#16213A", outline: "none", fontFamily: "ui-monospace,SFMono-Regular,Menlo,monospace", width: "100%", direction: "ltr", textAlign: "left", resize: "vertical", lineHeight: "1.6"}} />
-                          <button onClick={t?.activate} style={{display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "8px", border: "none", background: "linear-gradient(135deg,#0E7C7B,#0A5C5B)", color: "#fff", padding: "9px 14px", borderRadius: "10px", fontSize: "12.5px", fontWeight: "700", cursor: "pointer", fontFamily: "inherit"}}>{t?.actBusyLabel}</button>
-                        </>) : null}
-                        {(t?.hasDidRows) ? (<>
-                          <div style={{display: "flex", flexDirection: "column", gap: "6px"}}>
-                            {(t?.didRows || []).map((row, __iDid) => <React.Fragment key={__iDid}>
-                              <div style={{display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", background: "#fff", border: "1px solid #E3E8EF", borderRadius: "10px", padding: "8px 10px"}}>
-                                <span dir="ltr" style={{fontWeight: "800", fontSize: "14px", letterSpacing: "0.4px", color: "#0B2545"}}>{row?.did}</span>
-                                <button onClick={row?.del} style={{marginRight: "auto", border: "1px solid #f5c2c0", background: "#fdeceb", color: "#b42318", padding: "5px 10px", borderRadius: "8px", fontSize: "12px", fontWeight: "600", cursor: "pointer", fontFamily: "inherit"}}>{"حذف"}</button>
-                              </div>
+                        <div style={{fontSize: "12px", fontWeight: "700", color: "#0A5C5B"}}>{"فعال‌سازی شماره با کد shsms"}</div>
+                        <textarea value={t?.actCode} onChange={t?.setActCode} rows="3" placeholder="کد ۶۴ کاراکتری را بچسبانید" style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "10px 12px", background: "#fff", fontSize: "12px", color: "#16213A", outline: "none", fontFamily: "ui-monospace,SFMono-Regular,Menlo,monospace", width: "100%", direction: "ltr", textAlign: "left", resize: "vertical", lineHeight: "1.6"}} />
+                        <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82", fontWeight: "600"}}>
+                          {"مستأجر مقصد"}
+                          <select value={t?.actTenant} onChange={t?.setActTenant} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "9px 12px", background: "#fff", fontSize: "13px", color: "#16213A", outline: "none", fontFamily: "inherit", width: "100%"}}>
+                            <option value="">{"انتخاب مستأجر…"}</option>
+                            {(vm.vt?.tenants || []).map((tn, __i14) => <React.Fragment key={__i14}>
+                              <option value={tn?.id}>{tn?.label}</option>
                             </React.Fragment>)}
-                          </div>
-                        </>) : (<>
-                          <div style={{fontSize: "11.5px", color: "#7A889C", lineHeight: "1.7"}}>{"هنوز شماره‌ای فعال نشده — کد را بچسبانید یا «افزودن شماره» را بزنید."}</div>
-                        </>)}
+                          </select>
+                        </label>
+                        <button onClick={t?.activate} style={{display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "8px", border: "none", background: "linear-gradient(135deg,#0E7C7B,#0A5C5B)", color: "#fff", padding: "9px 14px", borderRadius: "10px", fontSize: "12.5px", fontWeight: "700", cursor: "pointer", fontFamily: "inherit"}}>{t?.actBusyLabel}</button>
+                        {(t?.hasActivated) ? (<>
+                          <div style={{fontSize: "11.5px", color: "#5B6B82", lineHeight: "1.7"}}>{"آخرین شماره‌ها: "}{t?.activatedText}</div>
+                        </>) : null}
                       </div>
                     </>) : null}
                     <div style={{display: "flex", flexDirection: "column", gap: "5px"}}>
@@ -9843,7 +10033,7 @@ export default function AppView({ vm }) {
                       <label style={{display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px", color: "#5B6B82"}}>
                         {"ترانک"}
                         <select value={r?.trunk} onChange={r?.setTrunk} style={{border: "1px solid #E3E8EF", borderRadius: "10px", padding: "9px 12px", fontSize: "13px", outline: "none", background: "#F7F9FC", color: "#16213A", fontFamily: "inherit", width: "100%"}}>
-                          {(vm.vo?.trunks || []).map((o, __i12) => <React.Fragment key={__i12}>
+                          {(vm.vo?.trunks || []).map((o, __i13) => <React.Fragment key={__i13}>
                             <option value={o?.id}>{o?.label}</option>
                           </React.Fragment>)}
                         </select>
@@ -11667,12 +11857,12 @@ export default function AppView({ vm }) {
               {(vm.can?.opconn) ? (<>
                 <button onClick={vm.nav?.opconn?.go} style={{background: vm.nav?.opconn?.tbg, borderColor: vm.nav?.opconn?.tbd}}>
                   <span className="cc-tile-t">
-                    {"ارتباط با اپراتورها"}
+                    {"اتصال زیبایار"}
                     {(vm.nav?.opconn?.hasCount) ? (<>
                       <b>{vm.nav?.opconn?.count}</b>
                     </>) : null}
                   </span>
-                  <span className="cc-tile-s">{"زنگ ترجیحی، صف و ترکیب پرونده"}</span>
+                  <span className="cc-tile-s">{"پاسخ زیبایار و جایگزین"}</span>
                 </button>
               </>) : null}
               {(vm.can?.reports) ? (<>

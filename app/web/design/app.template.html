@@ -21,7 +21,7 @@
 <div sc-camel-on-click="{{ nav.closeRep }}" style="position:fixed;inset:0;z-index:1"></div>
 <div style="position:absolute;top:100%;left:0;z-index:2;margin-top:6px;width:min(320px,calc(100vw - 32px));background:#fff;color:#16213A;border:1px solid #E3E8EF;border-radius:20px;box-shadow:0 30px 60px -20px rgba(11,37,69,.35);display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:4px 18px;padding:18px">
 <div style="display:flex;flex-direction:column;gap:2px"><div style="font-size:11px;font-weight:700;color:#0E7C7B;padding:0 12px 6px">تحلیل و گزارش</div>
-<sc-if value="{{ can.opconn }}"><button sc-camel-on-click="{{ nav.opconn.go }}" style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;text-align:right;border:none;background:{{ nav.opconn.sbg }};padding:10px 12px;border-radius:12px;cursor:pointer;font-family:inherit;width:100%" style-hover="background:#F3F5F8"><span style="display:flex;flex-direction:column;gap:2px"><span style="font-size:13px;font-weight:600;color:#0B2545">ارتباط با اپراتورها</span><span style="font-size:11px;color:#5B6B82">زنگ ترجیحی، صف، شمارهٔ جدید و نوبت/ویژه</span></span><span style="font-size:11px;color:#5B6B82;font-weight:600">{{ nav.opconn.count }}</span></button></sc-if><sc-if value="{{ can.reports }}"><button sc-camel-on-click="{{ nav.reports.go }}" style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;text-align:right;border:none;background:{{ nav.reports.sbg }};padding:10px 12px;border-radius:12px;cursor:pointer;font-family:inherit;width:100%" style-hover="background:#F3F5F8"><span style="display:flex;flex-direction:column;gap:2px"><span style="font-size:13px;font-weight:600;color:#0B2545">گزارش‌ساز</span><span style="font-size:11px;color:#5B6B82">گزارش دلخواه با فیلتر کامل</span></span><span style="font-size:11px;color:#5B6B82;font-weight:600">{{ nav.reports.count }}</span></button></sc-if><sc-if value="{{ can.reports }}"><button sc-camel-on-click="{{ nav.days.go }}" style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;text-align:right;border:none;background:{{ nav.days.sbg }};padding:10px 12px;border-radius:12px;cursor:pointer;font-family:inherit;width:100%" style-hover="background:#F3F5F8"><span style="display:flex;flex-direction:column;gap:2px"><span style="font-size:13px;font-weight:600;color:#0B2545">گزارش روزها</span><span style="font-size:11px;color:#5B6B82">مقایسه روزهای زوج و فرد</span></span><span style="font-size:11px;color:#5B6B82;font-weight:600">{{ nav.days.count }}</span></button></sc-if><sc-if value="{{ can.creports }}"><button sc-camel-on-click="{{ nav.creports.go }}" style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;text-align:right;border:none;background:{{ nav.creports.sbg }};padding:10px 12px;border-radius:12px;cursor:pointer;font-family:inherit;width:100%" style-hover="background:#F3F5F8"><span style="display:flex;flex-direction:column;gap:2px"><span style="font-size:13px;font-weight:600;color:#0B2545">گزارش‌های ثبت‌شده تماس</span><span style="font-size:11px;color:#5B6B82">گزارش‌هایی که اپراتورها برای تماس‌ها ثبت کرده‌اند</span></span><span style="font-size:11px;color:#5B6B82;font-weight:600">{{ nav.creports.count }}</span></button></sc-if><sc-if value="{{ can.breport }}"><button sc-camel-on-click="{{ nav.breport.go }}" style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;text-align:right;border:none;background:{{ nav.breport.sbg }};padding:10px 12px;border-radius:12px;cursor:pointer;font-family:inherit;width:100%" style-hover="background:#F3F5F8"><span style="display:flex;flex-direction:column;gap:2px"><span style="font-size:13px;font-weight:600;color:#0B2545">گزارش نوبت‌دهی</span><span style="font-size:11px;color:#5B6B82">تماس‌ها، نوبت‌ها و ماندن در هر مرحله با نمودار</span></span><span style="font-size:11px;color:#5B6B82;font-weight:600">{{ nav.breport.count }}</span></button></sc-if><sc-if value="{{ can.aiops }}"><button sc-camel-on-click="{{ nav.aiops.go }}" style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;text-align:right;border:none;background:{{ nav.aiops.sbg }};padding:10px 12px;border-radius:12px;cursor:pointer;font-family:inherit;width:100%" style-hover="background:#F3F5F8"><span style="display:flex;flex-direction:column;gap:2px"><span style="font-size:13px;font-weight:600;color:#0B2545">عملکرد داخلی‌ها (AI)</span><span style="font-size:11px;color:#5B6B82">نمره و وضعیت هر داخلی از ارزیابی هوش مصنوعی</span></span><span style="font-size:11px;color:#5B6B82;font-weight:600">{{ nav.aiops.count }}</span></button></sc-if>
+<sc-if value="{{ can.opconn }}"><button sc-camel-on-click="{{ nav.opconn.go }}" style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;text-align:right;border:none;background:{{ nav.opconn.sbg }};padding:10px 12px;border-radius:12px;cursor:pointer;font-family:inherit;width:100%" style-hover="background:#F3F5F8"><span style="display:flex;flex-direction:column;gap:2px"><span style="font-size:13px;font-weight:600;color:#0B2545">اتصال زیبایار</span><span style="font-size:11px;color:#5B6B82">تلاش اتصال، پاسخ زیبایار، و اینکه چه کسی جواب داد</span></span><span style="font-size:11px;color:#5B6B82;font-weight:600">{{ nav.opconn.count }}</span></button></sc-if><sc-if value="{{ can.reports }}"><button sc-camel-on-click="{{ nav.reports.go }}" style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;text-align:right;border:none;background:{{ nav.reports.sbg }};padding:10px 12px;border-radius:12px;cursor:pointer;font-family:inherit;width:100%" style-hover="background:#F3F5F8"><span style="display:flex;flex-direction:column;gap:2px"><span style="font-size:13px;font-weight:600;color:#0B2545">گزارش‌ساز</span><span style="font-size:11px;color:#5B6B82">گزارش دلخواه با فیلتر کامل</span></span><span style="font-size:11px;color:#5B6B82;font-weight:600">{{ nav.reports.count }}</span></button></sc-if><sc-if value="{{ can.reports }}"><button sc-camel-on-click="{{ nav.days.go }}" style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;text-align:right;border:none;background:{{ nav.days.sbg }};padding:10px 12px;border-radius:12px;cursor:pointer;font-family:inherit;width:100%" style-hover="background:#F3F5F8"><span style="display:flex;flex-direction:column;gap:2px"><span style="font-size:13px;font-weight:600;color:#0B2545">گزارش روزها</span><span style="font-size:11px;color:#5B6B82">مقایسه روزهای زوج و فرد</span></span><span style="font-size:11px;color:#5B6B82;font-weight:600">{{ nav.days.count }}</span></button></sc-if><sc-if value="{{ can.creports }}"><button sc-camel-on-click="{{ nav.creports.go }}" style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;text-align:right;border:none;background:{{ nav.creports.sbg }};padding:10px 12px;border-radius:12px;cursor:pointer;font-family:inherit;width:100%" style-hover="background:#F3F5F8"><span style="display:flex;flex-direction:column;gap:2px"><span style="font-size:13px;font-weight:600;color:#0B2545">گزارش‌های ثبت‌شده تماس</span><span style="font-size:11px;color:#5B6B82">گزارش‌هایی که اپراتورها برای تماس‌ها ثبت کرده‌اند</span></span><span style="font-size:11px;color:#5B6B82;font-weight:600">{{ nav.creports.count }}</span></button></sc-if><sc-if value="{{ can.breport }}"><button sc-camel-on-click="{{ nav.breport.go }}" style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;text-align:right;border:none;background:{{ nav.breport.sbg }};padding:10px 12px;border-radius:12px;cursor:pointer;font-family:inherit;width:100%" style-hover="background:#F3F5F8"><span style="display:flex;flex-direction:column;gap:2px"><span style="font-size:13px;font-weight:600;color:#0B2545">گزارش نوبت‌دهی</span><span style="font-size:11px;color:#5B6B82">تماس‌ها، نوبت‌ها و ماندن در هر مرحله با نمودار</span></span><span style="font-size:11px;color:#5B6B82;font-weight:600">{{ nav.breport.count }}</span></button></sc-if><sc-if value="{{ can.aiops }}"><button sc-camel-on-click="{{ nav.aiops.go }}" style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;text-align:right;border:none;background:{{ nav.aiops.sbg }};padding:10px 12px;border-radius:12px;cursor:pointer;font-family:inherit;width:100%" style-hover="background:#F3F5F8"><span style="display:flex;flex-direction:column;gap:2px"><span style="font-size:13px;font-weight:600;color:#0B2545">عملکرد داخلی‌ها (AI)</span><span style="font-size:11px;color:#5B6B82">نمره و وضعیت هر داخلی از ارزیابی هوش مصنوعی</span></span><span style="font-size:11px;color:#5B6B82;font-weight:600">{{ nav.aiops.count }}</span></button></sc-if>
 </div>
 </div>
   </sc-if></div><div style="position:relative;flex-shrink:0"><sc-if value="{{ can.anyAi }}"><button sc-camel-on-click="{{ nav.toggleAi }}" style="border:none;background:{{ nav.aiTabBg }};color:{{ nav.aiTabFg }};padding:10px 10px 12px;border-radius:14px 14px 0 0;font-size:12px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:8px;white-space:nowrap;font-family:inherit;flex-shrink:0"><svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"></path><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"></path></svg>هوش مصنوعی<svg width="13" height="13" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" style="transform:{{ nav.aiChev }}"><path d="M6 9l6 6 6-6"></path></svg></button></sc-if><sc-if value="{{ nav.aiMenu }}">
@@ -60,7 +60,7 @@
   <div style="background:rgba(255,255,255,.85);backdrop-filter:blur(6px);border-bottom:1px solid #E3E8EF;position:relative;z-index:20">
     <div class="cc-sub" style="max-width:1440px;margin:0 auto;padding:0 28px;display:flex;flex-wrap:wrap;gap:2px;align-items:center">
       <span style="font-size:11px;font-weight:700;color:#0E7C7B;padding-left:10px;white-space:nowrap">گزارش‌ها</span>
-      <sc-if value="{{ can.opconn }}"><button sc-camel-on-click="{{ nav.opconn.go }}" style="border:none;background:transparent;color:{{ nav.opconn.sfg }};padding:13px 10px 11px;border-bottom:2.5px solid {{ nav.opconn.ul }};font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer;font-family:inherit">ارتباط با اپراتورها</button></sc-if><sc-if value="{{ can.reports }}"><button sc-camel-on-click="{{ nav.reports.go }}" style="border:none;background:transparent;color:{{ nav.reports.sfg }};padding:13px 10px 11px;border-bottom:2.5px solid {{ nav.reports.ul }};font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer;font-family:inherit">گزارش‌ساز</button></sc-if><sc-if value="{{ can.reports }}"><button sc-camel-on-click="{{ nav.days.go }}" style="border:none;background:transparent;color:{{ nav.days.sfg }};padding:13px 10px 11px;border-bottom:2.5px solid {{ nav.days.ul }};font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer;font-family:inherit">گزارش روزها</button></sc-if><sc-if value="{{ can.creports }}"><button sc-camel-on-click="{{ nav.creports.go }}" style="border:none;background:transparent;color:{{ nav.creports.sfg }};padding:13px 10px 11px;border-bottom:2.5px solid {{ nav.creports.ul }};font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer;font-family:inherit">گزارش‌های ثبت‌شده</button></sc-if><sc-if value="{{ can.breport }}"><button sc-camel-on-click="{{ nav.breport.go }}" style="border:none;background:transparent;color:{{ nav.breport.sfg }};padding:13px 10px 11px;border-bottom:2.5px solid {{ nav.breport.ul }};font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer;font-family:inherit">گزارش نوبت‌دهی</button></sc-if><sc-if value="{{ can.aiops }}"><button sc-camel-on-click="{{ nav.aiops.go }}" style="border:none;background:transparent;color:{{ nav.aiops.sfg }};padding:13px 10px 11px;border-bottom:2.5px solid {{ nav.aiops.ul }};font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer;font-family:inherit">عملکرد داخلی‌ها (AI)</button></sc-if>
+      <sc-if value="{{ can.opconn }}"><button sc-camel-on-click="{{ nav.opconn.go }}" style="border:none;background:transparent;color:{{ nav.opconn.sfg }};padding:13px 10px 11px;border-bottom:2.5px solid {{ nav.opconn.ul }};font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer;font-family:inherit">اتصال زیبایار</button></sc-if><sc-if value="{{ can.reports }}"><button sc-camel-on-click="{{ nav.reports.go }}" style="border:none;background:transparent;color:{{ nav.reports.sfg }};padding:13px 10px 11px;border-bottom:2.5px solid {{ nav.reports.ul }};font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer;font-family:inherit">گزارش‌ساز</button></sc-if><sc-if value="{{ can.reports }}"><button sc-camel-on-click="{{ nav.days.go }}" style="border:none;background:transparent;color:{{ nav.days.sfg }};padding:13px 10px 11px;border-bottom:2.5px solid {{ nav.days.ul }};font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer;font-family:inherit">گزارش روزها</button></sc-if><sc-if value="{{ can.creports }}"><button sc-camel-on-click="{{ nav.creports.go }}" style="border:none;background:transparent;color:{{ nav.creports.sfg }};padding:13px 10px 11px;border-bottom:2.5px solid {{ nav.creports.ul }};font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer;font-family:inherit">گزارش‌های ثبت‌شده</button></sc-if><sc-if value="{{ can.breport }}"><button sc-camel-on-click="{{ nav.breport.go }}" style="border:none;background:transparent;color:{{ nav.breport.sfg }};padding:13px 10px 11px;border-bottom:2.5px solid {{ nav.breport.ul }};font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer;font-family:inherit">گزارش نوبت‌دهی</button></sc-if><sc-if value="{{ can.aiops }}"><button sc-camel-on-click="{{ nav.aiops.go }}" style="border:none;background:transparent;color:{{ nav.aiops.sfg }};padding:13px 10px 11px;border-bottom:2.5px solid {{ nav.aiops.ul }};font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer;font-family:inherit">عملکرد داخلی‌ها (AI)</button></sc-if>
     </div>
   </div>
 </sc-if>
@@ -5770,6 +5770,160 @@
 </sc-if>
 </div>
 </sc-if>
+<!-- ===== ZIBAYAR / OPCONN ===== -->
+<sc-if value="{{ is.opconn }}">
+<div style="display:flex;flex-direction:column;gap:18px">
+<div style="position:relative;overflow:hidden;display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:26px 28px;border-radius:24px;background:linear-gradient(120deg,#FFFFFF 0%,#EEF8F7 55%,#E2ECFA 100%);border:1px solid #E3E8EF;box-shadow:0 18px 40px -28px rgba(11,37,69,.35);width:100%"><span style="position:absolute;left:-60px;top:-80px;width:260px;height:260px;border-radius:50%;border:34px solid rgba(14,124,123,.07);pointer-events:none"></span>
+<div style="min-width:0;position:relative;flex:1 1 320px">
+<div style="display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:700;color:#0A5C5B;background:#E3F2F1;border:1px solid #C7E6E3;padding:3px 11px;border-radius:999px;margin-bottom:8px;white-space:nowrap;width:max-content;max-width:100%">تحلیل و گزارش</div>
+<h1 style="margin:0;font-family:'Noto Kufi Arabic',sans-serif;font-size:22px;font-weight:700;color:#0B2545;line-height:1.55">گزارش اتصال زیبایار</h1>
+<div style="font-size:13px;color:#5B6B82;margin-top:2px;max-width:780px;line-height:1.9">برای هر تماس ورودی: آیا به زیبایار زنگ خورد؟ آیا خودش پاسخ داد؟ اگر نه، کدام داخلی جواب داد؟ · {{ oc.period }}</div>
+</div>
+<sc-if value="{{ oc.busy }}"><span style="position:relative;font-size:12px;color:#1D4E89;font-weight:700">در حال به‌روزرسانی…</span></sc-if>
+</div>
+
+<div style="background:#fff;border:1px solid #E3E8EF;border-radius:20px;padding:16px 18px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;gap:6px;flex-wrap:wrap">
+<sc-for list="{{ oc.quick }}" as="qd">
+<button sc-camel-on-click="{{ qd.pick }}" style="border:1px solid {{ qd.bd }};background:{{ qd.bg }};color:{{ qd.fg }};padding:7px 14px;border-radius:999px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit">{{ qd.label }}</button>
+</sc-for>
+</div>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;align-items:end">
+<dc-import name="JalaliDatePicker" label="از تاریخ" value="{{ oc.f.from }}" range-start="{{ oc.f.from }}" range-end="{{ oc.f.to }}" on-change="{{ oc.pick.from }}" hint-size="100%,62px"></dc-import>
+<dc-import name="JalaliDatePicker" label="تا تاریخ" value="{{ oc.f.to }}" range-start="{{ oc.f.from }}" range-end="{{ oc.f.to }}" on-change="{{ oc.pick.to }}" hint-size="100%,62px"></dc-import>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:11px;color:#5B6B82">داخلی زیبایار / پاسخ‌دهنده
+<sc-raw-select value="{{ oc.op }}" sc-camel-on-change="{{ oc.setOp }}" style="border:1px solid #E3E8EF;border-radius:10px;padding:9px 10px;font-size:13px;outline:none;background:#fff;color:#16213A;font-family:inherit">
+<sc-for list="{{ oc.ops }}" as="o"><option value="{{ o.v }}">{{ o.label }}</option></sc-for>
+</sc-raw-select>
+</label>
+<button sc-camel-on-click="{{ oc.apply }}" style="background:#0B2545;color:#fff;border:none;padding:11px 16px;border-radius:12px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;height:42px">اعمال فیلتر</button>
+</div>
+<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+<span style="font-size:12px;color:#5B6B82">نتیجه</span>
+<sc-for list="{{ oc.outcomes }}" as="o">
+<button sc-camel-on-click="{{ o.pick }}" style="border:1px solid {{ o.bd }};background:{{ o.bg }};color:{{ o.fg }};padding:6px 12px;border-radius:999px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit">{{ o.label }}</button>
+</sc-for>
+</div>
+<div style="font-size:11px;color:#7A889C">{{ oc.inboundNote }}</div>
+</div>
+
+<sc-if value="{{ oc.err }}"><div style="background:#fdeceb;border:1px solid #f3c0bb;border-radius:16px;padding:14px 16px;color:#b42318;font-size:13px">{{ oc.err }}</div></sc-if>
+<sc-if value="{{ oc.loading }}"><div style="background:#fff;border:1px solid #E3E8EF;border-radius:20px;padding:40px;text-align:center;color:#7A889C;font-size:13px">در حال دریافت گزارش زیبایار…</div></sc-if>
+<sc-if value="{{ oc.empty }}"><div style="background:#fff;border:1px solid #E3E8EF;border-radius:20px;padding:40px 24px;text-align:center;display:flex;flex-direction:column;gap:6px;align-items:center"><div style="font-weight:800;font-size:15px;color:#0B2545">در این بازه تلاش اتصال زیبایار ثبت نشده</div><div style="font-size:12.5px;color:#5B6B82;line-height:1.9;max-width:560px">وقتی تماس ورودی عامل زیبایار داشته باشد و دیال‌پلن به او زنگ بزند، اینجا دیده می‌شود. بازه بزرگ‌تری انتخاب کنید یا از فعال بودن «اتصال به زیبایار» در ابتدای تماس مطمئن شوید.</div></div></sc-if>
+
+<sc-if value="{{ oc.has }}">
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px">
+<sc-for list="{{ oc.kpis }}" as="k">
+<div style="background:#fff;border:1px solid #E3E8EF;border-radius:18px;padding:14px 16px;box-shadow:0 1px 2px rgba(11,37,69,.04),0 14px 34px -24px rgba(11,37,69,.22)">
+<div style="font-size:12px;color:#5B6B82">{{ k.label }}</div>
+<div style="font-size:22px;font-weight:800;margin-top:4px;color:{{ k.color }}">{{ k.value }}</div>
+<div style="font-size:11px;color:#7A889C;margin-top:2px;min-height:15px;line-height:1.6">{{ k.sub }}</div>
+</div>
+</sc-for>
+</div>
+
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px">
+<sc-for list="{{ oc.chartCards }}" as="card">
+<div style="background:#fff;border:1px solid #E3E8EF;border-radius:18px;padding:16px 18px;display:flex;flex-direction:column;gap:10px">
+<div style="font-weight:800;font-size:14px;color:#0B2545">{{ card.title }}</div>
+<div style="font-size:11px;color:#7A889C;margin-top:-6px">{{ card.hint }}</div>
+<div style="display:flex;height:14px;border-radius:99px;overflow:hidden;background:#EEF1F5">
+<sc-for list="{{ card.bars }}" as="b"><span title="{{ b.tip }}" style="display:block;height:100%;width:{{ b.w }};background:{{ b.color }}"></span></sc-for>
+</div>
+<div style="display:flex;flex-direction:column;gap:4px">
+<sc-for list="{{ card.bars }}" as="b">
+<div style="display:flex;align-items:center;gap:8px;font-size:12px"><span style="width:10px;height:10px;border-radius:3px;background:{{ b.color }};flex-shrink:0"></span><span style="flex:1;color:#3A4A63">{{ b.label }}</span><b style="color:#0B2545">{{ b.nText }}</b><span style="color:#7A889C;min-width:40px;text-align:left">{{ b.pctText }}</span></div>
+</sc-for>
+</div>
+</div>
+</sc-for>
+</div>
+
+<sc-if value="{{ oc.hasFail }}">
+<div style="background:#fff;border:1px solid #E3E8EF;border-radius:20px;padding:18px 20px;display:flex;flex-direction:column;gap:12px;box-shadow:0 1px 2px rgba(11,37,69,.04),0 14px 34px -24px rgba(11,37,69,.22)">
+<div style="font-weight:800;font-size:15px;color:#0B2545">بعد از بی‌پاسخی زیبایار، چه کسی پاسخ داد؟</div>
+<div style="font-size:11px;color:#7A889C;margin-top:-6px">جمع تماس‌هایی که زیبایار جواب نداد و داخلی دیگری گوشی را برداشت</div>
+<sc-for list="{{ oc.failRows }}" as="r">
+<div style="display:flex;align-items:center;gap:10px;font-size:12px">
+<span style="width:24px;height:24px;border-radius:8px;background:#0B2545;color:#fff;display:grid;place-items:center;font-size:11px;font-weight:800;flex-shrink:0">{{ r.rank }}</span>
+<span style="width:150px;font-weight:700;color:#0B2545;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ r.name }}</span>
+<span style="width:70px;color:#5B6B82">داخلی {{ r.ext }}</span>
+<div style="flex:1;height:10px;background:#EEF1F5;border-radius:99px;overflow:hidden"><span style="display:block;height:100%;width:{{ r.w }};background:#1D4E89;border-radius:99px"></span></div>
+<b style="min-width:36px;text-align:left">{{ r.n }}</b>
+<span style="min-width:44px;color:#7A889C;text-align:left">{{ r.share }}</span>
+</div>
+</sc-for>
+</div>
+</sc-if>
+
+<div style="background:#fff;border:1px solid #E3E8EF;border-radius:20px;padding:18px 20px;display:flex;flex-direction:column;gap:12px;box-shadow:0 1px 2px rgba(11,37,69,.04),0 14px 34px -24px rgba(11,37,69,.22)">
+<div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><div style="font-weight:800;font-size:15px;color:#0B2545;flex:1">جزئیات هر تماس</div><span style="font-size:11px;color:#7A889C">روی ردیف بزنید تا پنل تماس باز شود</span></div>
+<sc-if value="{{ oc.hasCalls }}">
+<div style="overflow-x:auto">
+<table style="width:100%;border-collapse:collapse;font-size:12px;min-width:980px">
+<thead><tr style="color:#5B6B82;text-align:right">
+<th style="padding:8px;font-weight:700">#</th>
+<th style="padding:8px;font-weight:700">زمان</th>
+<th style="padding:8px;font-weight:700">تماس‌گیرنده</th>
+<th style="padding:8px;font-weight:700">DID</th>
+<th style="padding:8px;font-weight:700">زنگ به زیبایار؟</th>
+<th style="padding:8px;font-weight:700">عامل زیبایار</th>
+<th style="padding:8px;font-weight:700">زیبایار پاسخ داد؟</th>
+<th style="padding:8px;font-weight:700">اگر نه، چه کسی؟</th>
+<th style="padding:8px;font-weight:700">نتیجه</th>
+<th style="padding:8px;font-weight:700">وضعیت تماس</th>
+</tr></thead>
+<tbody>
+<sc-for list="{{ oc.callRows }}" as="r">
+<tr sc-camel-on-click="{{ r.open }}" style="border-top:1px solid #EEF1F5;cursor:pointer">
+<td style="padding:9px 8px;color:#7A889C">{{ r.n }}</td>
+<td style="padding:9px 8px;white-space:nowrap"><b>{{ r.when }}</b></td>
+<td style="padding:9px 8px"><div style="font-weight:700">{{ r.name }}</div><div style="color:#5B6B82;direction:ltr;display:inline-block">{{ r.phone }}</div></td>
+<td style="padding:9px 8px;direction:ltr">{{ r.did }}</td>
+<td style="padding:9px 8px;font-weight:700;color:#0A5C5B">{{ r.attempted }}</td>
+<td style="padding:9px 8px">{{ r.zibayar }}</td>
+<td style="padding:9px 8px;font-weight:700;color:{{ r.outFg }}">{{ r.zibAns }}</td>
+<td style="padding:9px 8px;font-weight:700">{{ r.instead }}</td>
+<td style="padding:9px 8px"><span style="background:{{ r.outBg }};color:{{ r.outFg }};padding:3px 10px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap">{{ r.outcome }}</span></td>
+<td style="padding:9px 8px"><span style="background:{{ r.stBg }};color:{{ r.stFg }};padding:3px 10px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap">{{ r.stLabel }}</span></td>
+</tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+</sc-if>
+</div>
+
+<sc-if value="{{ oc.hasRows }}">
+<div style="background:#fff;border:1px solid #E3E8EF;border-radius:20px;padding:18px 20px;display:flex;flex-direction:column;gap:12px">
+<div style="font-weight:800;font-size:15px;color:#0B2545">به تفکیک داخلی</div>
+<div style="overflow-x:auto">
+<table style="width:100%;border-collapse:collapse;font-size:12px;min-width:900px">
+<thead><tr style="color:#5B6B82;text-align:right">
+<th style="padding:8px;font-weight:700">#</th><th style="padding:8px;font-weight:700">داخلی</th>
+<th style="padding:8px;font-weight:700">تلاش زیبایار</th><th style="padding:8px;font-weight:700">پاسخ زیبایار</th><th style="padding:8px;font-weight:700">بی‌پاسخ</th><th style="padding:8px;font-weight:700">نرخ</th>
+<th style="padding:8px;font-weight:700">پاسخ بعد از miss</th><th style="padding:8px;font-weight:700">وصل صف</th><th style="padding:8px;font-weight:700">پاسخ کل</th>
+</tr></thead>
+<tbody>
+<sc-for list="{{ oc.rows }}" as="r">
+<tr style="border-top:1px solid #EEF1F5">
+<td style="padding:8px">{{ r.rank }}</td>
+<td style="padding:8px"><b>{{ r.name }}</b> <span style="color:#7A889C">{{ r.ext }}</span></td>
+<td style="padding:8px">{{ r.prefAttempts }}</td><td style="padding:8px;color:#0A5C5B;font-weight:700">{{ r.prefAnswered }}</td>
+<td style="padding:8px;color:#b42318;font-weight:700">{{ r.prefMissed }}</td><td style="padding:8px">{{ r.prefRate }}</td>
+<td style="padding:8px;color:#1D4E89;font-weight:700">{{ r.tookAfterMiss }}</td>
+<td style="padding:8px">{{ r.queueConnect }}</td><td style="padding:8px;font-weight:800">{{ r.answered }}</td>
+</tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+</div>
+</sc-if>
+</sc-if>
+</div>
+</sc-if>
+
 <!-- ===== USERS ===== -->
 <sc-if value="{{ is.users }}">
 <div style="display:flex;flex-direction:column;gap:18px">
@@ -9832,7 +9986,7 @@
 <sc-if value="{{ can.survey }}"><button sc-camel-on-click="{{ nav.survey.go }}" style="background:{{ nav.survey.tbg }};border-color:{{ nav.survey.tbd }}"><span class="cc-tile-t">نظرسنجی<sc-if value="{{ nav.survey.hasCount }}"><b>{{ nav.survey.count }}</b></sc-if></span><span class="cc-tile-s">امتیاز تماس‌گیرنده‌ها</span></button></sc-if>
 </div>
 <div class="cc-sheet-h">تحلیل و گزارش</div><div class="cc-sheet-grid">
-<sc-if value="{{ can.opconn }}"><button sc-camel-on-click="{{ nav.opconn.go }}" style="background:{{ nav.opconn.tbg }};border-color:{{ nav.opconn.tbd }}"><span class="cc-tile-t">ارتباط با اپراتورها<sc-if value="{{ nav.opconn.hasCount }}"><b>{{ nav.opconn.count }}</b></sc-if></span><span class="cc-tile-s">زنگ ترجیحی، صف و ترکیب پرونده</span></button></sc-if>
+<sc-if value="{{ can.opconn }}"><button sc-camel-on-click="{{ nav.opconn.go }}" style="background:{{ nav.opconn.tbg }};border-color:{{ nav.opconn.tbd }}"><span class="cc-tile-t">اتصال زیبایار<sc-if value="{{ nav.opconn.hasCount }}"><b>{{ nav.opconn.count }}</b></sc-if></span><span class="cc-tile-s">پاسخ زیبایار و جایگزین</span></button></sc-if>
 <sc-if value="{{ can.reports }}"><button sc-camel-on-click="{{ nav.reports.go }}" style="background:{{ nav.reports.tbg }};border-color:{{ nav.reports.tbd }}"><span class="cc-tile-t">گزارش‌ساز<sc-if value="{{ nav.reports.hasCount }}"><b>{{ nav.reports.count }}</b></sc-if></span><span class="cc-tile-s">گزارش دلخواه با فیلتر کامل</span></button></sc-if>
 <sc-if value="{{ can.reports }}"><button sc-camel-on-click="{{ nav.days.go }}" style="background:{{ nav.days.tbg }};border-color:{{ nav.days.tbd }}"><span class="cc-tile-t">گزارش روزها<sc-if value="{{ nav.days.hasCount }}"><b>{{ nav.days.count }}</b></sc-if></span><span class="cc-tile-s">مقایسه روزهای زوج و فرد</span></button></sc-if>
 <sc-if value="{{ can.creports }}"><button sc-camel-on-click="{{ nav.creports.go }}" style="background:{{ nav.creports.tbg }};border-color:{{ nav.creports.tbd }}"><span class="cc-tile-t">گزارش‌های ثبت‌شده<sc-if value="{{ nav.creports.hasCount }}"><b>{{ nav.creports.count }}</b></sc-if></span><span class="cc-tile-s">گزارش اپراتورها برای تماس‌ها</span></button></sc-if><sc-if value="{{ can.breport }}"><button sc-camel-on-click="{{ nav.breport.go }}" style="background:{{ nav.breport.tbg }};border-color:{{ nav.breport.tbd }}"><span class="cc-tile-t">گزارش نوبت‌دهی<sc-if value="{{ nav.breport.hasCount }}"><b>{{ nav.breport.count }}</b></sc-if></span><span class="cc-tile-s">قیف مراحل و آمار روزانه</span></button></sc-if><sc-if value="{{ can.aiops }}"><button sc-camel-on-click="{{ nav.aiops.go }}" style="background:{{ nav.aiops.tbg }};border-color:{{ nav.aiops.tbd }}"><span class="cc-tile-t">عملکرد داخلی‌ها<sc-if value="{{ nav.aiops.hasCount }}"><b>{{ nav.aiops.count }}</b></sc-if></span><span class="cc-tile-s">نمره هر داخلی از ارزیابی AI</span></button></sc-if>
